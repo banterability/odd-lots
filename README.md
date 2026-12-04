@@ -59,20 +59,12 @@ While a price is modelled, the detail pane's price table has a row for it and th
 
 ### Add a lot
 
-`a` asks for a date, symbol, price and shares in the status line, one at a time, with the answers so far shown before the question:
+Pressing `a` prompts you for a date, symbol, price, and number of shares in the status line. New lots are persisted to `data/lots.json`, which will be created if it doesn't already exist.
 
+## CI
+
+```sh
+cargo test                                     # run the tests
+cargo fmt --check                              # run the formatter
+cargo clippy --all-targets -- --deny warnings  # lint, treating warnings as errors
 ```
-  Add a lot  2026-04-15  BKSY  $22.00  Shares? 5
-```
-
-New lots are persisted to `data/lots.json`, which will be created if it doesn't already exist.
-
-## Test
-
-```
-cargo test
-```
-
-`cargo test refresh` runs only the tests whose names contain `refresh`.
-
-`cargo fmt --check` and `cargo clippy --all-targets -- --deny warnings` should both come back clean.
