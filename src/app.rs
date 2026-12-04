@@ -21,6 +21,7 @@ pub enum Outcome {
     Quit,
 }
 
+#[derive(Debug)]
 pub struct App {
     lots: Vec<lots::Security>,
     quotes: HashMap<String, Quote>,

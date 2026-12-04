@@ -19,9 +19,7 @@ pub fn run(
     output: &mut impl Write,
 ) -> Result<(), Box<dyn Error>> {
     let mut lots = if path.exists() {
-        let unreadable = |reason: String| format!("couldn't read {}: {reason}", path.display());
-        let json = fs::read_to_string(path).map_err(|error| unreadable(error.to_string()))?;
-        lots::from_json(&json).map_err(|error| unreadable(error.to_string()))?
+        lots::read(path)?
     } else {
         let question = format!("No {} found. Create one", path.display());
         let answer = prompt(input, output, &question, Some("n"))?;

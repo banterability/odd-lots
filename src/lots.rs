@@ -1,3 +1,6 @@
+use std::fs;
+use std::path::Path;
+
 use jiff::civil::Date;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -14,6 +17,12 @@ pub struct Lot {
     #[serde(with = "rust_decimal::serde::float")]
     pub price: Decimal,
     pub shares: u32,
+}
+
+pub fn read(path: &Path) -> Result<Vec<Security>, String> {
+    let unreadable = |reason: String| format!("couldn't read {}: {reason}", path.display());
+    let json = fs::read_to_string(path).map_err(|error| unreadable(error.to_string()))?;
+    from_json(&json).map_err(|error| unreadable(error.to_string()))
 }
 
 pub fn from_json(json: &str) -> serde_json::Result<Vec<Security>> {

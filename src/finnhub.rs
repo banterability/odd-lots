@@ -1,4 +1,5 @@
 use std::fmt;
+use std::thread;
 use std::time::Duration;
 
 use rust_decimal::Decimal;
@@ -163,6 +164,26 @@ fn fetch(
     }))
 }
 
+/// Runs `fetch` for every symbol at once, each on a thread of its own, and
+/// returns the results in the order of `symbols`.
+pub fn for_all<T: Send>(symbols: &[&str], fetch: impl Fn(&str) -> T + Sync) -> Vec<(String, T)> {
+    thread::scope(|scope| {
+        let fetch = &fetch;
+        let fetches: Vec<_> = symbols
+            .iter()
+            .map(|&symbol| scope.spawn(move || fetch(symbol)))
+            .collect();
+        symbols
+            .iter()
+            .zip(fetches)
+            .map(|(symbol, fetch)| {
+                let result = fetch.join().expect("a fetch doesn't panic");
+                (symbol.to_string(), result)
+            })
+            .collect()
+    })
+}
+
 fn positive(number: Option<Decimal>) -> Option<Decimal> {
     number.filter(|n| *n > Decimal::ZERO)
 }
@@ -170,6 +191,7 @@ fn positive(number: Option<Decimal>) -> Option<Decimal> {
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
+    use std::sync::{Condvar, Mutex};
 
     use super::*;
     use crate::test_support::dec;
@@ -196,6 +218,39 @@ mod tests {
 
     fn message<T: fmt::Debug>(result: Result<T, Error>) -> String {
         result.unwrap_err().to_string()
+    }
+
+    #[test]
+    fn for_all_returns_each_result_with_its_symbol_in_order() {
+        assert_eq!(
+            for_all(&["ASTS", "BKSY"], |symbol| symbol.to_lowercase()),
+            [
+                ("ASTS".to_string(), "asts".to_string()),
+                ("BKSY".to_string(), "bksy".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn for_all_runs_every_fetch_at_once() {
+        // Each fetch waits for all three to be under way, for up to a second,
+        // and answers whether they were.
+        let under_way = Mutex::new(0);
+        let another = Condvar::new();
+        let overlapped = |_: &str| {
+            let mut count = under_way.lock().unwrap();
+            *count += 1;
+            another.notify_all();
+            let (count, _) = another
+                .wait_timeout_while(count, Duration::from_secs(1), |count| *count < 3)
+                .unwrap();
+            *count == 3
+        };
+        let overlapped: Vec<bool> = for_all(&["A", "B", "C"], overlapped)
+            .into_iter()
+            .map(|(_, overlapped)| overlapped)
+            .collect();
+        assert_eq!(overlapped, [true, true, true]);
     }
 
     #[test]
