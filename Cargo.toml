@@ -8,3 +8,4 @@ name = "oddlots"
 path = "src/main.rs"
 
 [dependencies]
+rust_decimal = { version = "1.43.0", default-features = false, features = ["std"] }
