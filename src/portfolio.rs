@@ -279,32 +279,7 @@ mod tests {
     use jiff::civil::date;
 
     use super::*;
-    use crate::test_support::{dec, usd};
-
-    fn security(symbol: &str, transactions: &[(&str, &str, u32)]) -> lots::Security {
-        lots::Security {
-            symbol: symbol.to_string(),
-            transactions: transactions
-                .iter()
-                .map(|&(date, price, shares)| lots::Lot {
-                    date: date.parse().unwrap(),
-                    price: dec(price),
-                    shares,
-                })
-                .collect(),
-        }
-    }
-
-    fn asts() -> lots::Security {
-        security(
-            "ASTS",
-            &[("2026-07-01", "86.2", 10), ("2026-11-05", "30.49", 25)],
-        )
-    }
-
-    fn bksy() -> lots::Security {
-        security("BKSY", &[("2026-08-20", "26.8", 10)])
-    }
+    use crate::test_support::{asts, bksy, dec, security, usd};
 
     fn prices(by_symbol: &[(&str, &str)]) -> HashMap<String, Decimal> {
         by_symbol
