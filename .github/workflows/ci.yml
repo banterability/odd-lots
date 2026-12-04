@@ -16,17 +16,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Format
+          - name: 💅 Format
             command: cargo fmt --check
-          - name: Lint
+          - name: 🧹 Lint
             command: cargo clippy --locked --all-targets -- --deny warnings
-          - name: Test
+          - name: 🧪 Test
             command: cargo test --locked
     steps:
       - uses: actions/checkout@v7
 
-      # mise.toml is where the Rust version is pinned, so it's read from there
-      # and installed with the rustup that the runner already has.
       - name: Install Rust
         run: |
           version=$(sed -n 's/^rust = "\(.*\)"$/\1/p' mise.toml)
