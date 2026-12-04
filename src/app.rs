@@ -99,7 +99,7 @@ impl App {
             return Outcome::Quit;
         }
         if self.input.is_some() {
-            self.edit_modelled(key.code);
+            self.edit_modelled(key);
             return Outcome::Continue;
         }
 
@@ -171,17 +171,20 @@ impl App {
             .unwrap_or(0);
     }
 
-    fn edit_modelled(&mut self, key: KeyCode) {
+    fn edit_modelled(&mut self, key: KeyEvent) {
         let Some(input) = &mut self.input else {
             return;
         };
-        match key {
+        let chorded = key
+            .modifiers
+            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
+        match key.code {
             KeyCode::Esc => self.input = None,
             KeyCode::Backspace => {
                 input.pop();
             }
             KeyCode::Enter => self.set_modelled(),
-            KeyCode::Char(character) => input.push(character),
+            KeyCode::Char(character) if !chorded => input.push(character),
             _ => {}
         }
     }
@@ -397,6 +400,16 @@ mod tests {
         app.messages = vec!["no price for ASTS from Finnhub".to_string()];
         press(&mut app, &[Char('m')]);
         assert_eq!(app.messages, Vec::<String>::new());
+    }
+
+    #[test]
+    fn control_and_alt_keys_are_not_typed_into_the_modelled_price() {
+        let mut app = app();
+        press(&mut app, &[Char('m'), Char('4')]);
+        app.handle_key(KeyEvent::new(Char('j'), KeyModifiers::CONTROL));
+        app.handle_key(KeyEvent::new(Char('x'), KeyModifiers::ALT));
+        app.handle_key(KeyEvent::new(Char('5'), KeyModifiers::SHIFT));
+        assert_eq!(app.input.as_deref(), Some("45"));
     }
 
     #[test]
