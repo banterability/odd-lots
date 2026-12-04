@@ -57,6 +57,17 @@ pub struct YearRange {
     pub low: Decimal,
 }
 
+impl YearRange {
+    /// Finnhub's 52-week figures stop at the previous close, so they're
+    /// widened with the range of each fresh quote.
+    pub fn including(self, day_high: Decimal, day_low: Decimal) -> Self {
+        Self {
+            high: self.high.max(day_high),
+            low: self.low.min(day_low),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Valuation {
     pub value: Cents,
@@ -456,6 +467,31 @@ mod tests {
     #[test]
     fn position_without_a_year_range() {
         assert_eq!(Scenario::default().position().year_range, None);
+    }
+
+    fn year_range_to_yesterday() -> YearRange {
+        YearRange {
+            high: dec("133.8599"),
+            low: dec("34.87"),
+        }
+    }
+
+    #[test]
+    fn year_range_including_a_day_takes_its_low() {
+        let widened = year_range_to_yesterday().including(dec("35.07"), dec("28.98"));
+        assert_eq!(widened.low, dec("28.98"));
+    }
+
+    #[test]
+    fn year_range_including_a_day_takes_its_high() {
+        let widened = year_range_to_yesterday().including(dec("140.5"), dec("130"));
+        assert_eq!(widened.high, dec("140.5"));
+    }
+
+    #[test]
+    fn year_range_including_a_day_inside_it_is_unchanged() {
+        let widened = year_range_to_yesterday().including(dec("41"), dec("39"));
+        assert_eq!(widened, year_range_to_yesterday());
     }
 
     #[test]

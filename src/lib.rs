@@ -1,3 +1,4 @@
+pub mod finnhub;
 pub mod lots;
 pub mod money;
 pub mod portfolio;
