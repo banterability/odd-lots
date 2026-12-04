@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use rust_decimal::Decimal;
 
 use crate::finnhub::Quote;
@@ -45,4 +47,11 @@ pub fn quote(price: &str) -> Quote {
         day_high: dec(price),
         day_low: dec(price),
     }
+}
+
+pub fn quotes(by_symbol: &[(&str, &str)]) -> HashMap<String, Quote> {
+    by_symbol
+        .iter()
+        .map(|&(symbol, price)| (symbol.to_string(), quote(price)))
+        .collect()
 }

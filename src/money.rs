@@ -78,11 +78,11 @@ impl fmt::Display for Cents {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let sign = if self.0 < 0 { "-" } else { "" };
         let cents = self.0.unsigned_abs();
-        write!(f, "{sign}${}.{:02}", grouped(cents / 100), cents % 100)
+        write!(f, "{sign}${}.{:02}", with_commas(cents / 100), cents % 100)
     }
 }
 
-fn grouped(n: u64) -> String {
+pub fn with_commas(n: u64) -> String {
     let digits = n.to_string();
     let mut out = String::new();
     for (i, digit) in digits.chars().enumerate() {
@@ -166,6 +166,13 @@ mod tests {
     fn break_even_does_not_round_up_an_exact_cent() {
         assert_eq!(Cents::new(7).break_even(1), dec("0.07"));
         assert_eq!(Cents::new(1_000).break_even(4), dec("2.5"));
+    }
+
+    #[test]
+    fn whole_numbers_get_a_comma_every_three_digits() {
+        assert_eq!(with_commas(35), "35");
+        assert_eq!(with_commas(1_234), "1,234");
+        assert_eq!(with_commas(1_234_567), "1,234,567");
     }
 
     #[test]

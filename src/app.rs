@@ -245,16 +245,9 @@ mod tests {
     use ratatui::crossterm::event::KeyModifiers;
 
     use super::*;
-    use crate::test_support::{asts, bksy, dec, quote, security};
+    use crate::test_support::{asts, bksy, dec, quote, quotes, security};
 
     const NOW: DateTime = datetime(2026, 11, 12, 10, 10, 12, 0);
-
-    fn quotes(by_symbol: &[(&str, &str)]) -> HashMap<String, Quote> {
-        by_symbol
-            .iter()
-            .map(|&(symbol, price)| (symbol.to_string(), quote(price)))
-            .collect()
-    }
 
     /// ASTS is down $364.95 and BKSY down $32.70, so BKSY sorts first by
     /// gain/loss and ASTS first by symbol.
