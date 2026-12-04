@@ -8,7 +8,7 @@ use serde::Deserialize;
 use crate::portfolio::YearRange;
 
 const BASE_URL: &str = "https://api.finnhub.io/api/v1";
-const TIMEOUT: Duration = Duration::from_secs(10);
+const TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The status and body of a response, or why there wasn't one.
 pub type Response = Result<(u16, String), String>;
