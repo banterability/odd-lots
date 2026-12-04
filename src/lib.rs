@@ -1,3 +1,4 @@
+pub mod add;
 pub mod finnhub;
 pub mod lots;
 pub mod money;

@@ -41,6 +41,17 @@ impl Cents {
     }
 }
 
+/// At or below this, any number of shares is worth an amount `Cents` can hold.
+const MAX_PRICE: Decimal = Decimal::from_parts(10_000_000, 0, 0, false, 0);
+
+pub fn parse_price(text: &str) -> Option<Decimal> {
+    let text = text.trim();
+    let price: Decimal = text.strip_prefix('$').unwrap_or(text).parse().ok()?;
+    (Decimal::ZERO..=MAX_PRICE)
+        .contains(&price)
+        .then_some(price)
+}
+
 impl Add for Cents {
     type Output = Self;
 
@@ -119,6 +130,30 @@ mod tests {
             [cost, Cents::new(76_225)].into_iter().sum::<Cents>(),
             Cents::new(162_425)
         );
+    }
+
+    #[test]
+    fn a_price_can_be_typed_with_or_without_a_dollar_sign() {
+        assert_eq!(parse_price("22"), Some(dec("22")));
+        assert_eq!(parse_price("$22.50"), Some(dec("22.5")));
+        assert_eq!(parse_price(" 10.835 "), Some(dec("10.835")));
+        assert_eq!(parse_price("0"), Some(dec("0")));
+    }
+
+    #[test]
+    fn a_price_that_is_not_a_number_is_refused() {
+        assert_eq!(parse_price(""), None);
+        assert_eq!(parse_price("abc"), None);
+        assert_eq!(parse_price("nan"), None);
+        assert_eq!(parse_price("inf"), None);
+    }
+
+    #[test]
+    fn a_price_below_zero_or_beyond_the_limit_is_refused() {
+        assert_eq!(parse_price("-5"), None);
+        assert_eq!(parse_price("10000000"), Some(dec("10000000")));
+        assert_eq!(parse_price("10000000.01"), None);
+        assert_eq!(parse_price("99999999999999999999"), None);
     }
 
     #[test]
