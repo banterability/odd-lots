@@ -24,6 +24,14 @@ impl Cents {
         Self::from_dollars(price * Decimal::from(shares))
     }
 
+    /// The lowest whole-cent price at which `shares` are worth at least this
+    /// amount.
+    pub fn break_even(self, shares: u32) -> Decimal {
+        let shares = i64::from(shares);
+        let rounded_up = self.0.div_euclid(shares) + i64::from(self.0.rem_euclid(shares) != 0);
+        Decimal::new(rounded_up, 2)
+    }
+
     pub fn signed(self) -> String {
         if self.0 < 0 {
             format!("▼ {self}")
@@ -78,10 +86,7 @@ fn grouped(n: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn dec(s: &str) -> Decimal {
-        s.parse().unwrap()
-    }
+    use crate::test_support::dec;
 
     #[test]
     fn shares_at_a_price_are_worth_whole_cents() {
@@ -114,6 +119,18 @@ mod tests {
             [cost, Cents::new(76_225)].into_iter().sum::<Cents>(),
             Cents::new(162_425)
         );
+    }
+
+    #[test]
+    fn break_even_rounds_up_to_the_cent() {
+        assert_eq!(Cents::new(1_000).break_even(3), dec("3.34"));
+        assert_eq!(Cents::new(162_425).break_even(35), dec("46.41"));
+    }
+
+    #[test]
+    fn break_even_does_not_round_up_an_exact_cent() {
+        assert_eq!(Cents::new(7).break_even(1), dec("0.07"));
+        assert_eq!(Cents::new(1_000).break_even(4), dec("2.5"));
     }
 
     #[test]

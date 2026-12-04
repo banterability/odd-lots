@@ -50,6 +50,7 @@ pub fn insert(lots: &mut Vec<Security>, symbol: &str, lot: Lot) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::dec;
 
     const WRITTEN_BY_RUBY: &str = r#"[
   {
@@ -79,10 +80,6 @@ mod tests {
   }
 ]
 "#;
-
-    fn dec(s: &str) -> Decimal {
-        s.parse().unwrap()
-    }
 
     fn lot(date: &str, price: &str) -> Lot {
         Lot {
