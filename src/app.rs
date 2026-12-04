@@ -103,8 +103,9 @@ impl App {
         positions
     }
 
-    pub fn position(&self) -> &Position {
-        self.positions()[self.selected]
+    /// The selected position, or `None` when there are no lots yet.
+    pub fn position(&self) -> Option<&Position> {
+        self.positions().get(self.selected).copied()
     }
 
     pub fn symbols(&self) -> Vec<&str> {
@@ -137,7 +138,7 @@ impl App {
                     Sort::Symbol => Sort::GainLoss,
                 };
             }),
-            KeyCode::Char('m') => {
+            KeyCode::Char('m') if self.position().is_some() => {
                 self.prompt = Some(Prompt::Modelled(String::new()));
                 self.messages.clear();
             }
@@ -183,12 +184,12 @@ impl App {
     /// Applies a change that can reorder the summary, keeping the same symbol
     /// selected wherever it lands.
     fn keeping_selection(&mut self, change: impl FnOnce(&mut Self)) {
-        let symbol = self.position().symbol.clone();
+        let symbol = self.position().map(|position| position.symbol.clone());
         change(self);
         self.selected = self
             .positions()
             .iter()
-            .position(|position| position.symbol == symbol)
+            .position(|position| Some(&position.symbol) == symbol.as_ref())
             .unwrap_or(0);
     }
 
@@ -216,7 +217,9 @@ impl App {
 
     /// An empty price clears the one that was set.
     fn set_modelled(&mut self, input: String) {
-        let symbol = self.position().symbol.clone();
+        let Some(symbol) = self.position().map(|position| position.symbol.clone()) else {
+            return;
+        };
         let typed = input.trim();
         if typed.strip_prefix('$').unwrap_or(typed).is_empty() {
             self.modelled.remove(&symbol);
@@ -300,6 +303,10 @@ mod tests {
             .collect()
     }
 
+    fn selected(app: &App) -> &Position {
+        app.position().unwrap()
+    }
+
     /// What has been typed at the prompt, if one is open.
     fn typed(app: &App) -> Option<&str> {
         match &app.prompt {
@@ -332,8 +339,24 @@ mod tests {
     }
 
     #[test]
+    fn keys_are_harmless_when_there_are_no_lots() {
+        let mut app = App::new(vec![], HashMap::new(), HashMap::new(), NOW);
+        press(
+            &mut app,
+            &[Down, Up, PageDown, PageUp, Char('s'), Char('m'), Char('r')],
+        );
+        assert_eq!(app.selected, 0);
+        assert_eq!(app.sort, Sort::Symbol);
+        assert_eq!(app.prompt, None, "there is no symbol to model a price for");
+        assert_eq!(app.request, Some(Request::Refresh));
+
+        app.refreshed(vec![], NOW);
+        assert_eq!(app.symbols(), Vec::<&str>::new());
+    }
+
+    #[test]
     fn the_selected_position_is_in_the_order_of_the_sort() {
-        assert_eq!(app().position().symbol, "BKSY");
+        assert_eq!(selected(&app()).symbol, "BKSY");
     }
 
     #[test]
@@ -413,7 +436,7 @@ mod tests {
             &[Char('m'), Char('$'), Char('4'), Char('0'), Enter],
         );
         assert_eq!(app.prompt, None);
-        assert_eq!(modelled_price(app.position()), Some(dec("40")));
+        assert_eq!(modelled_price(selected(&app)), Some(dec("40")));
     }
 
     #[test]
@@ -461,7 +484,7 @@ mod tests {
         let mut app = app();
         press(&mut app, &[Char('m'), Char('4'), Esc]);
         assert_eq!(app.prompt, None);
-        assert_eq!(modelled_price(app.position()), None);
+        assert_eq!(modelled_price(selected(&app)), None);
     }
 
     #[test]
@@ -471,7 +494,7 @@ mod tests {
             &mut app,
             &[Char('m'), Char('4'), Char('0'), Enter, Char('m'), Enter],
         );
-        assert_eq!(modelled_price(app.position()), None);
+        assert_eq!(modelled_price(selected(&app)), None);
     }
 
     #[test]
@@ -490,7 +513,7 @@ mod tests {
             ],
         );
         assert_eq!(app.prompt, None);
-        assert_eq!(modelled_price(app.position()), Some(dec("40")));
+        assert_eq!(modelled_price(selected(&app)), Some(dec("40")));
         assert_eq!(app.messages, ["not a price: x"]);
     }
 
@@ -508,7 +531,7 @@ mod tests {
     fn sorting_keeps_the_selected_symbol_selected() {
         let mut app = app();
         press(&mut app, &[Char('s')]);
-        assert_eq!(app.position().symbol, "BKSY");
+        assert_eq!(selected(&app).symbol, "BKSY");
         assert_eq!(app.selected, 1);
     }
 
@@ -560,10 +583,10 @@ mod tests {
     #[test]
     fn refresh_keeps_the_selected_symbol_selected_when_the_order_changes() {
         let mut app = app();
-        assert_eq!(app.position().symbol, "BKSY");
+        assert_eq!(selected(&app).symbol, "BKSY");
         app.refreshed(vec![("ASTS".to_string(), Ok(quote("100")))], NOW);
         assert_eq!(symbols(&app), ["ASTS", "BKSY"]);
-        assert_eq!(app.position().symbol, "BKSY");
+        assert_eq!(selected(&app).symbol, "BKSY");
     }
 
     #[test]
@@ -578,7 +601,7 @@ mod tests {
             HashMap::from([("ASTS".to_string(), finnhub_range)]),
             NOW,
         );
-        assert_eq!(app.position().year_range, Some(finnhub_range));
+        assert_eq!(selected(&app).year_range, Some(finnhub_range));
 
         let new_low = Quote {
             price: dec("27.5"),
@@ -587,7 +610,7 @@ mod tests {
         };
         app.refreshed(vec![("ASTS".to_string(), Ok(new_low))], NOW);
         assert_eq!(
-            app.position().year_range,
+            selected(&app).year_range,
             Some(YearRange {
                 high: dec("120"),
                 low: dec("27"),

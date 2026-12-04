@@ -21,12 +21,15 @@ pub fn run(path: &Path) -> Result<(), Box<dyn Error>> {
     }
     let token = env::var("FINNHUB_API_KEY")
         .map_err(|_| "set FINNHUB_API_KEY to fetch prices from Finnhub")?;
-    if !path.exists() {
-        return Err("no lots yet — run oddlots add".into());
-    }
-    let lots = lots::read(path)?;
+    let lots = if path.exists() {
+        lots::read(path)?
+    } else {
+        Vec::new()
+    };
 
-    println!("Fetching prices...");
+    if !lots.is_empty() {
+        println!("Fetching prices...");
+    }
     let fetch_quote = |symbol: &str| finnhub::last_quote(symbol, &token, finnhub::get);
     let fetch_range = |symbol: &str| finnhub::year_range(symbol, &token, finnhub::get);
     let (mut app, warnings) =
@@ -48,9 +51,6 @@ fn start(
     fetch_range: impl Fn(&str) -> Result<YearRange, finnhub::Error> + Sync,
     now: DateTime,
 ) -> Result<(App, Vec<String>), Vec<String>> {
-    if lots.is_empty() {
-        return Err(vec!["no lots yet — run oddlots add".to_string()]);
-    }
     if let Some(empty) = lots
         .iter()
         .find(|security| security.transactions.is_empty())
@@ -224,14 +224,19 @@ mod tests {
         );
     }
 
-    #[test]
-    fn start_needs_lots() {
-        let unfetched = |symbol: &str| -> Result<Quote, finnhub::Error> {
-            panic!("fetched {symbol} when there was nothing to show")
-        };
-        let errors = start(vec![], unfetched, a_range, NOW).unwrap_err();
-        assert_eq!(errors, ["no lots yet — run oddlots add"]);
+    fn unfetched(symbol: &str) -> Result<Quote, finnhub::Error> {
+        panic!("fetched {symbol} when there was nothing to show")
+    }
 
+    #[test]
+    fn start_opens_with_no_lots_and_fetches_nothing() {
+        let (app, warnings) = start(vec![], unfetched, a_range, NOW).unwrap();
+        assert_eq!(app.portfolio.positions, []);
+        assert_eq!(warnings, Vec::<String>::new());
+    }
+
+    #[test]
+    fn start_refuses_a_symbol_that_has_no_lots() {
         let empty = vec![asts(), security("BKSY", &[])];
         let errors = start(empty, unfetched, a_range, NOW).unwrap_err();
         assert_eq!(errors, ["BKSY has no lots"]);

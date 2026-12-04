@@ -5,7 +5,7 @@ use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style, Stylize};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Cell, HighlightSpacing, Padding, Row, Table, TableState};
+use ratatui::widgets::{Block, Cell, HighlightSpacing, Padding, Paragraph, Row, Table, TableState};
 use rust_decimal::{Decimal, RoundingStrategy};
 
 use crate::app::{App, Prompt, Request, Sort};
@@ -28,11 +28,28 @@ const FIELD_WIDTH: usize = 10;
 pub fn render(frame: &mut Frame, app: &mut App) {
     let [main_area, status_area] =
         Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(frame.area());
+    let showing = if app.position().is_some() {
+        render_panes(frame, app, main_area)
+    } else {
+        render_empty(frame, main_area);
+        None
+    };
+    frame.render_widget(status(app, showing), status_area);
+}
 
+fn render_empty(frame: &mut Frame, area: Rect) {
+    let [hint_area, _] = Layout::vertical([Constraint::Length(3), Constraint::Min(0)]).areas(area);
+    let hint = Paragraph::new("No lots yet — run oddlots add").block(pane(Line::raw(" Summary ")));
+    frame.render_widget(hint, hint_area);
+}
+
+/// Draws the summary and the selected position. Returns which rows of its lot
+/// table are showing when they don't all fit.
+fn render_panes(frame: &mut Frame, app: &mut App, area: Rect) -> Option<String> {
     let summary = summary(app);
     let [summary_area, detail_area] =
         Layout::vertical([Constraint::Length(summary.height() + 2), Constraint::Min(0)])
-            .areas(main_area);
+            .areas(area);
     let summary_pane = pane(Line::raw(" Summary "));
     let beside_marker = summary_pane
         .inner(summary_area)
@@ -46,7 +63,7 @@ pub fn render(frame: &mut Frame, app: &mut App) {
     let mut selection = TableState::default().with_selected(app.selected);
     frame.render_stateful_widget(summary, summary_area, &mut selection);
 
-    let position = app.position();
+    let position = app.position()?;
     let title = vec![
         Span::raw(" "),
         Span::styled(position.symbol.clone(), HEADING),
@@ -94,7 +111,7 @@ pub fn render(frame: &mut Frame, app: &mut App) {
 
     app.lot_scroll = scroll;
     app.lot_page = visible;
-    frame.render_widget(status(app, showing), status_area);
+    showing
 }
 
 fn pane(title: Line<'_>) -> Block<'_> {
@@ -555,8 +572,8 @@ fn lot_table(position: &Position) -> Grid {
 }
 
 fn status(app: &App, showing: Option<String>) -> Line<'static> {
-    if let Some(Prompt::Modelled(input)) = &app.prompt {
-        let symbol = &app.position().symbol;
+    if let (Some(Prompt::Modelled(input)), Some(position)) = (&app.prompt, app.position()) {
+        let symbol = &position.symbol;
         let padding = FIELD_WIDTH.saturating_sub(input.chars().count() + 1);
         return Line::from(vec![
             Span::raw(format!("  {symbol} modelled price: $")),
@@ -1313,6 +1330,17 @@ mod tests {
         assert!(after_text.modifier.contains(Modifier::REVERSED));
         let beyond = buffer.cell((37, 29)).unwrap();
         assert!(!beyond.modifier.contains(Modifier::UNDERLINED));
+    }
+
+    #[test]
+    fn with_no_lots_it_says_how_to_add_one() {
+        let mut empty = App::new(vec![], HashMap::new(), HashMap::new(), NOW);
+        let screen = screen(&mut empty, 110, 12);
+        assert!(screen[0].starts_with("┌ Summary ─"), "{}", screen[0]);
+        assert_eq!(screen[1], "No lots yet — run oddlots add");
+        assert!(screen[2].starts_with("└─"), "{}", screen[2]);
+        assert_eq!(screen[3], "");
+        assert!(screen[11].starts_with("  ↑↓ select"), "{}", screen[11]);
     }
 
     #[test]
