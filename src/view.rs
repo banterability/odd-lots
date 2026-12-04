@@ -8,7 +8,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Cell, HighlightSpacing, Padding, Paragraph, Row, Table, TableState};
 use rust_decimal::{Decimal, RoundingStrategy};
 
-use crate::app::{App, Prompt, Request, Sort};
+use crate::app::{Adding, App, Prompt, Request, Sort, Step};
 use crate::money::{self, Cents};
 use crate::portfolio::{Label, Position, Term};
 
@@ -39,7 +39,8 @@ pub fn render(frame: &mut Frame, app: &mut App) {
 
 fn render_empty(frame: &mut Frame, area: Rect) {
     let [hint_area, _] = Layout::vertical([Constraint::Length(3), Constraint::Min(0)]).areas(area);
-    let hint = Paragraph::new("No lots yet — run oddlots add").block(pane(Line::raw(" Summary ")));
+    let hint =
+        Paragraph::new("No lots yet. Press a to add one.").block(pane(Line::raw(" Summary ")));
     frame.render_widget(hint, hint_area);
 }
 
@@ -572,15 +573,17 @@ fn lot_table(position: &Position) -> Grid {
 }
 
 fn status(app: &App, showing: Option<String>) -> Line<'static> {
-    if let (Some(Prompt::Modelled(input)), Some(position)) = (&app.prompt, app.position()) {
-        let symbol = &position.symbol;
-        let padding = FIELD_WIDTH.saturating_sub(input.chars().count() + 1);
-        return Line::from(vec![
-            Span::raw(format!("  {symbol} modelled price: $")),
-            Span::raw(input.clone()).underlined(),
-            Span::raw(" ").underlined().reversed(),
-            Span::raw(" ".repeat(padding)).underlined(),
-        ]);
+    match (&app.prompt, app.position()) {
+        (Some(Prompt::Modelled(input)), Some(position)) => {
+            let mut spans = vec![Span::raw(format!(
+                "  {} modelled price: $",
+                position.symbol
+            ))];
+            spans.extend(field(input));
+            return Line::from(spans);
+        }
+        (Some(Prompt::Add(adding)), _) => return add_prompt(adding, app.request.as_ref()),
+        _ => {}
     }
 
     let sort = match app.sort {
@@ -590,7 +593,7 @@ fn status(app: &App, showing: Option<String>) -> Line<'static> {
     let at = app.fetched_at;
     let mut parts = vec![
         Span::raw(format!(
-            "↑↓ select  PgUp/PgDn scroll  s sort: {sort}  m model  r refresh  q quit"
+            "↑↓ select  PgUp/PgDn scroll  s sort: {sort}  a add  m model  r refresh  q quit"
         )),
         Span::raw(format!(
             "prices as of {:02}:{:02}:{:02}",
@@ -603,6 +606,7 @@ fn status(app: &App, showing: Option<String>) -> Line<'static> {
         parts.push(Span::raw("refreshing…"));
     }
     parts.extend(showing.map(Span::raw));
+    parts.extend(app.notice.clone().map(Span::raw));
     if !app.messages.is_empty() {
         parts.push(Span::styled(app.messages.join("; "), LOSS));
     }
@@ -615,6 +619,64 @@ fn status(app: &App, showing: Option<String>) -> Line<'static> {
         spans.push(part);
     }
     Line::from(spans)
+}
+
+/// The question a lot being added is waiting on, after the answers given so
+/// far.
+fn add_prompt(adding: &Adding, request: Option<&Request>) -> Line<'static> {
+    let (answers, question, fallback, unit) = match &adding.step {
+        Step::Date => (vec![], "Date?", Some(adding.today.to_string()), ""),
+        Step::Symbol { date } => (
+            vec![date.to_string()],
+            "Symbol?",
+            adding.suggested.clone(),
+            "",
+        ),
+        Step::Price { date, symbol } => {
+            (vec![date.to_string(), symbol.clone()], "Price?", None, "$")
+        }
+        Step::Shares {
+            date,
+            symbol,
+            price,
+        } => (
+            vec![date.to_string(), symbol.clone(), money::full_price(*price)],
+            "Shares?",
+            None,
+            "",
+        ),
+    };
+
+    let mut spans = vec![Span::raw("  Add a lot")];
+    spans.extend(
+        answers
+            .into_iter()
+            .map(|answer| Span::raw(format!("  {answer}"))),
+    );
+    spans.push(Span::raw("  "));
+    spans.push(Span::styled(question, HEADING));
+    spans.extend(fallback.map(|fallback| Span::styled(format!(" ({fallback})"), FAINT)));
+    spans.push(Span::raw(format!(" {unit}")));
+    spans.extend(field(&adding.text));
+    if let Some(error) = &adding.error {
+        spans.push(Span::raw("  ·  "));
+        spans.push(Span::styled(error.clone(), LOSS));
+    }
+    if let Some(Request::LookUp(symbol)) = request {
+        spans.push(Span::raw(format!("  ·  looking up {symbol}…")));
+    }
+    Line::from(spans)
+}
+
+/// What's been typed, in an underlined field with a block where the next
+/// character goes.
+fn field(typed: &str) -> [Span<'static>; 3] {
+    let padding = FIELD_WIDTH.saturating_sub(typed.chars().count() + 1);
+    [
+        Span::raw(typed.to_string()).underlined(),
+        Span::raw(" ").underlined().reversed(),
+        Span::raw(" ".repeat(padding)).underlined(),
+    ]
 }
 
 #[cfg(test)]
@@ -1257,7 +1319,7 @@ mod tests {
         let screen = screen(&mut app(), 120, 30);
         assert_eq!(
             screen[29],
-            "  ↑↓ select  PgUp/PgDn scroll  s sort: A–Z  m model  r refresh  q quit  ·  prices as of 10:10:12"
+            "  ↑↓ select  PgUp/PgDn scroll  s sort: A–Z  a add  m model  r refresh  q quit  ·  prices as of 10:10:12"
         );
 
         let mut by_gain_loss = app();
@@ -1290,6 +1352,101 @@ mod tests {
             "{}",
             screen[29]
         );
+    }
+
+    fn type_in(app: &mut App, text: &str) {
+        for character in text.chars() {
+            app.handle_key(Char(character).into());
+        }
+    }
+
+    fn status_line(app: &mut App) -> String {
+        screen(app, 130, 30).pop().unwrap()
+    }
+
+    #[test]
+    fn adding_a_lot_asks_one_thing_at_a_time_with_the_answers_so_far() {
+        let mut app = app();
+        press(&mut app, &[Char('a')]);
+        assert_eq!(status_line(&mut app), "  Add a lot  Date? (2026-11-12)");
+        press(&mut app, &[Enter]);
+        assert_eq!(
+            status_line(&mut app),
+            "  Add a lot  2026-11-12  Symbol? (ASTS)"
+        );
+        press(&mut app, &[Enter]);
+        assert_eq!(
+            status_line(&mut app),
+            "  Add a lot  2026-11-12  ASTS  Price? $"
+        );
+        type_in(&mut app, "10.835");
+        press(&mut app, &[Enter]);
+        assert_eq!(
+            status_line(&mut app),
+            "  Add a lot  2026-11-12  ASTS  $10.835  Shares?"
+        );
+    }
+
+    #[test]
+    fn a_question_is_picked_out_and_what_it_falls_back_on_is_dimmed() {
+        let mut app = app();
+        press(&mut app, &[Char('a')]);
+        let buffer = draw(&mut app, 130, 30);
+        assert_eq!(fg(&buffer, "Date?"), Color::Cyan);
+        assert_eq!(fg(&buffer, "(2026-11-12)"), DARK_GRAY);
+    }
+
+    #[test]
+    fn an_answer_is_typed_into_an_underlined_field_with_any_complaint_after_it() {
+        let mut app = app();
+        press(&mut app, &[Char('a')]);
+        type_in(&mut app, "tomorrow");
+        press(&mut app, &[Enter]);
+        let buffer = draw(&mut app, 130, 30);
+        assert_eq!(
+            lines(&buffer).pop().unwrap().trim_end(),
+            "  Add a lot  Date? (2026-11-12) tomorrow    ·  not a date: tomorrow"
+        );
+        assert_eq!(fg(&buffer, "not a date"), RED);
+
+        // The field is ten columns wide: what's typed, the cursor, then padding.
+        let (start, row) = find(&buffer, "tomorrow    ·");
+        let modifiers: Vec<Modifier> = (start..start + 11)
+            .map(|x| buffer.cell((x, row)).unwrap().modifier)
+            .collect();
+        let typed = Modifier::UNDERLINED;
+        let cursor = Modifier::UNDERLINED | Modifier::REVERSED;
+        let mut expected = vec![typed; 8];
+        expected.extend([cursor, typed, Modifier::empty()]);
+        assert_eq!(modifiers, expected);
+    }
+
+    #[test]
+    fn looking_up_a_symbol_says_so_beside_the_question() {
+        let mut app = app();
+        press(&mut app, &[Char('a'), Enter]);
+        type_in(&mut app, "rklb");
+        press(&mut app, &[Enter]);
+        assert_eq!(
+            status_line(&mut app),
+            "  Add a lot  2026-11-12  Symbol? (ASTS) RKLB        ·  looking up RKLB…"
+        );
+    }
+
+    #[test]
+    fn status_line_says_when_a_lot_has_been_added() {
+        let mut app = app();
+        let lot = crate::lots::Lot {
+            date: date(2026, 9, 1),
+            price: dec("40"),
+            shares: 5,
+        };
+        app.saved("ASTS", lot, Ok(()));
+        let buffer = draw(&mut app, 150, 30);
+        let status = lines(&buffer).pop().unwrap();
+        let notice = "prices as of 10:10:12  ·  added 5 ASTS @ $40.00 on 2026-09-01";
+        assert!(status.trim_end().ends_with(notice), "{status}");
+        assert_eq!(fg(&buffer, "added 5 ASTS"), Color::Reset);
     }
 
     #[test]
@@ -1337,7 +1494,7 @@ mod tests {
         let mut empty = App::new(vec![], HashMap::new(), HashMap::new(), NOW);
         let screen = screen(&mut empty, 110, 12);
         assert!(screen[0].starts_with("┌ Summary ─"), "{}", screen[0]);
-        assert_eq!(screen[1], "No lots yet — run oddlots add");
+        assert_eq!(screen[1], "No lots yet. Press a to add one.");
         assert!(screen[2].starts_with("└─"), "{}", screen[2]);
         assert_eq!(screen[3], "");
         assert!(screen[11].starts_with("  ↑↓ select"), "{}", screen[11]);

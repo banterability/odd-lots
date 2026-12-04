@@ -1,10 +1,45 @@
 use std::collections::HashMap;
+use std::path::PathBuf;
+use std::{env, fs, process};
 
 use rust_decimal::Decimal;
 
 use crate::finnhub::Quote;
 use crate::lots::{Lot, Security};
 use crate::money::Cents;
+
+/// A directory of its own for one test, removed when the test ends.
+pub struct Scratch(PathBuf);
+
+impl Scratch {
+    pub fn new(test: &str) -> Self {
+        let directory = env::temp_dir().join(format!("oddlots-{}-{test}", process::id()));
+        let _ = fs::remove_dir_all(&directory);
+        fs::create_dir_all(&directory).unwrap();
+        Self(directory)
+    }
+
+    pub fn with_lots(test: &str, json: &str) -> Self {
+        let scratch = Self::new(test);
+        fs::create_dir_all(scratch.lots_path().parent().unwrap()).unwrap();
+        fs::write(scratch.lots_path(), json).unwrap();
+        scratch
+    }
+
+    pub fn lots_path(&self) -> PathBuf {
+        self.0.join("data/lots.json")
+    }
+
+    pub fn lots_file(&self) -> String {
+        fs::read_to_string(self.lots_path()).unwrap()
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
 
 pub fn dec(s: &str) -> Decimal {
     s.parse().unwrap()

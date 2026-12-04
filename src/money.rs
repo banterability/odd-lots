@@ -44,6 +44,22 @@ impl Cents {
 /// At or below this, any number of shares is worth an amount `Cents` can hold.
 const MAX_PRICE: Decimal = Decimal::from_parts(10_000_000, 0, 0, false, 0);
 
+/// A price to as many decimal places as it was given, and at least two. An
+/// amount of `Cents` would round away the fraction of a cent.
+pub fn full_price(mut price: Decimal) -> String {
+    if price.scale() < 2 {
+        price.rescale(2);
+    }
+    let digits = price.to_string();
+    match digits.split_once('.') {
+        Some((dollars, fraction)) if !dollars.starts_with('-') => {
+            let dollars = dollars.parse().map(with_commas).unwrap_or_default();
+            format!("${dollars}.{fraction}")
+        }
+        _ => format!("${digits}"),
+    }
+}
+
 pub fn parse_price(text: &str) -> Option<Decimal> {
     let text = text.trim();
     let price: Decimal = text.strip_prefix('$').unwrap_or(text).parse().ok()?;
@@ -130,6 +146,15 @@ mod tests {
             [cost, Cents::new(76_225)].into_iter().sum::<Cents>(),
             Cents::new(162_425)
         );
+    }
+
+    #[test]
+    fn a_price_in_full_keeps_its_decimals_and_has_at_least_two() {
+        assert_eq!(full_price(dec("10.835")), "$10.835");
+        assert_eq!(full_price(dec("86.2")), "$86.20");
+        assert_eq!(full_price(dec("22")), "$22.00");
+        assert_eq!(full_price(dec("0.0725")), "$0.0725");
+        assert_eq!(full_price(dec("704250.5")), "$704,250.50");
     }
 
     #[test]

@@ -1,5 +1,5 @@
-use std::fs;
 use std::path::Path;
+use std::{fs, io};
 
 use jiff::civil::Date;
 use rust_decimal::Decimal;
@@ -23,6 +23,24 @@ pub fn read(path: &Path) -> Result<Vec<Security>, String> {
     let unreadable = |reason: String| format!("couldn't read {}: {reason}", path.display());
     let json = fs::read_to_string(path).map_err(|error| unreadable(error.to_string()))?;
     from_json(&json).map_err(|error| unreadable(error.to_string()))
+}
+
+/// Adds a lot to the file at `path`, creating the file if it isn't there. The
+/// file is read afresh each time, so a change made to it since it was last
+/// read is kept.
+pub fn add(path: &Path, symbol: &str, lot: Lot) -> Result<(), String> {
+    let mut lots = if path.exists() {
+        read(path)?
+    } else {
+        Vec::new()
+    };
+    insert(&mut lots, symbol, lot);
+
+    let unwritable = |error: io::Error| format!("couldn't write {}: {error}", path.display());
+    if let Some(directory) = path.parent() {
+        fs::create_dir_all(directory).map_err(unwritable)?;
+    }
+    fs::write(path, to_json(&lots)).map_err(unwritable)
 }
 
 pub fn from_json(json: &str) -> serde_json::Result<Vec<Security>> {
@@ -59,7 +77,7 @@ pub fn insert(lots: &mut Vec<Security>, symbol: &str, lot: Lot) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::dec;
+    use crate::test_support::{Scratch, dec};
 
     const WRITTEN_BY_RUBY: &str = r#"[
   {
@@ -112,6 +130,62 @@ mod tests {
             .iter()
             .map(|t| t.price.to_string())
             .collect()
+    }
+
+    const ONE_LOT: &str = r#"[
+  {
+    "symbol": "ASTS",
+    "transactions": [
+      {
+        "date": "2026-07-01",
+        "price": 86.2,
+        "shares": 10
+      }
+    ]
+  }
+]
+"#;
+
+    #[test]
+    fn add_creates_the_file_and_the_directory_it_lives_in() {
+        let scratch = Scratch::new("add-creates");
+        let added = add(&scratch.lots_path(), "ASTS", lot("2026-07-01", "86.2"));
+        assert_eq!(added, Ok(()));
+        assert_eq!(scratch.lots_file(), ONE_LOT);
+    }
+
+    #[test]
+    fn add_puts_the_lot_into_the_file_as_it_stands() {
+        let scratch = Scratch::with_lots("add-inserts", ONE_LOT);
+        let added = add(&scratch.lots_path(), "ASTS", lot("2026-06-15", "90"));
+        assert_eq!(added, Ok(()));
+        let file = from_json(&scratch.lots_file()).unwrap();
+        assert_eq!(prices(&file, "ASTS"), ["90", "86.2"]);
+    }
+
+    #[test]
+    fn add_leaves_a_file_it_cannot_read_as_it_was() {
+        let scratch = Scratch::with_lots("add-unreadable", "not json");
+        let added = add(&scratch.lots_path(), "ASTS", lot("2026-07-01", "86.2"));
+        let expected = format!("couldn't read {}: ", scratch.lots_path().display());
+        assert!(
+            added.clone().unwrap_err().starts_with(&expected),
+            "{added:?}"
+        );
+        assert_eq!(scratch.lots_file(), "not json");
+    }
+
+    #[test]
+    fn add_says_which_file_it_could_not_write() {
+        let scratch = Scratch::new("add-unwritable");
+        let in_the_way = scratch.lots_path().parent().unwrap().to_path_buf();
+        fs::write(in_the_way, "a file where the directory should be").unwrap();
+        let added = add(&scratch.lots_path(), "ASTS", lot("2026-07-01", "86.2"));
+        let expected = format!("couldn't write {}: ", scratch.lots_path().display());
+        assert!(
+            added.clone().unwrap_err().starts_with(&expected),
+            "{added:?}"
+        );
     }
 
     #[test]
