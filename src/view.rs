@@ -82,8 +82,15 @@ pub fn render(frame: &mut Frame, app: &mut App) {
     let mut offset = TableState::default().with_offset(scroll);
     let lots = lots.into_table(lots_area.width);
     frame.render_stateful_widget(lots, lots_area, &mut offset);
-    let showing = (visible > 0 && rows > visible)
-        .then(|| format!("rows {}–{} of {rows}", scroll + 1, scroll + visible));
+    let showing = match visible {
+        _ if rows <= visible => None,
+        0 => Some(format!("rows 0 of {rows}")),
+        _ => Some(format!(
+            "rows {}–{} of {rows}",
+            scroll + 1,
+            scroll + visible
+        )),
+    };
 
     app.lot_scroll = scroll;
     app.lot_page = visible;
@@ -1207,6 +1214,14 @@ mod tests {
         assert!(screen[17].contains("8 @ $18.00"), "{}", screen[17]);
         assert!(screen[20].contains("rows 6–8 of 8"), "{}", screen[20]);
         assert_eq!(app.lot_scroll, 5);
+    }
+
+    #[test]
+    fn status_line_says_when_there_is_no_room_for_any_lot() {
+        let screen = screen(&mut app_with_eight_lots(), 130, 18);
+        assert!(screen[14].starts_with("Date "), "{}", screen[14]);
+        assert!(screen[15].starts_with("Total "), "{}", screen[15]);
+        assert!(screen[17].ends_with("rows 0 of 8"), "{}", screen[17]);
     }
 
     #[test]
