@@ -80,10 +80,9 @@ struct ErrorBody {
 
 pub fn last_quote(
     symbol: &str,
-    token: &str,
     get: impl Fn(&str, &[(&str, &str)]) -> Response,
 ) -> Result<Quote, Error> {
-    let params = [("symbol", symbol), ("token", token)];
+    let params = [("symbol", symbol)];
     let body = fetch(symbol, "/quote", &params, get)?;
     let quote: QuoteBody = serde_json::from_str(&body).unwrap_or_default();
 
@@ -102,11 +101,10 @@ pub fn last_quote(
 
 pub fn year_range(
     symbol: &str,
-    token: &str,
     get: impl Fn(&str, &[(&str, &str)]) -> Response,
 ) -> Result<YearRange, Error> {
     let what = format!("{symbol} 52-week range");
-    let params = [("symbol", symbol), ("metric", "all"), ("token", token)];
+    let params = [("symbol", symbol), ("metric", "all")];
     let body = fetch(&what, "/stock/metric", &params, get)?;
     let metric = serde_json::from_str::<MetricBody>(&body)
         .unwrap_or_default()
@@ -120,11 +118,9 @@ pub fn year_range(
     }
 }
 
-/// The token travels in the query string, so an error must never show the
-/// URL. ureq only prints a URI that lacks a scheme or host, which the constant
-/// base rules out.
-pub fn get(path: &str, params: &[(&str, &str)]) -> Response {
+pub fn get(path: &str, params: &[(&str, &str)], token: &str) -> Response {
     let mut response = ureq::get(format!("{BASE_URL}{path}"))
+        .header("X-Finnhub-Token", token)
         .query_pairs(params.iter().copied())
         .config()
         .timeout_global(Some(TIMEOUT))
@@ -256,7 +252,7 @@ mod tests {
     #[test]
     fn quote_has_the_last_price_and_todays_range() {
         assert_eq!(
-            last_quote("ASTS", "key", responds(200, QUOTE)),
+            last_quote("ASTS", responds(200, QUOTE)),
             Ok(Quote {
                 price: dec("30.22"),
                 day_high: dec("35.07"),
@@ -268,15 +264,15 @@ mod tests {
     #[test]
     fn quote_requests_the_symbol() {
         let seen = RefCell::new(Vec::new());
-        last_quote("ASTS", "key", recording(QUOTE, &seen)).unwrap();
-        assert_eq!(*seen.borrow(), ["/quote?symbol=ASTS&token=key"]);
+        last_quote("ASTS", recording(QUOTE, &seen)).unwrap();
+        assert_eq!(*seen.borrow(), ["/quote?symbol=ASTS"]);
     }
 
     #[test]
     fn quote_prices_can_be_whole_numbers() {
         let body = r#"{"c":18,"h":19,"l":17,"pc":16.77,"t":1793904415}"#;
         assert_eq!(
-            last_quote("BKSY", "key", responds(200, body)),
+            last_quote("BKSY", responds(200, body)),
             Ok(Quote {
                 price: dec("18"),
                 day_high: dec("19"),
@@ -289,7 +285,7 @@ mod tests {
     fn quote_without_a_range_for_the_day_uses_its_price() {
         let body = r#"{"c":30.22,"h":0,"l":null}"#;
         assert_eq!(
-            last_quote("ASTS", "key", responds(200, body)),
+            last_quote("ASTS", responds(200, body)),
             Ok(Quote {
                 price: dec("30.22"),
                 day_high: dec("30.22"),
@@ -302,7 +298,7 @@ mod tests {
     fn unknown_symbol_has_no_price() {
         let body = r#"{"c":0,"d":null,"dp":null,"h":0,"l":0,"o":0,"pc":0,"t":0}"#;
         assert_eq!(
-            message(last_quote("ZZZZZQ", "key", responds(200, body))),
+            message(last_quote("ZZZZZQ", responds(200, body))),
             "no price for ZZZZZQ from Finnhub"
         );
     }
@@ -310,7 +306,7 @@ mod tests {
     #[test]
     fn a_reply_that_is_not_json_has_no_price() {
         assert_eq!(
-            message(last_quote("ASTS", "key", responds(200, "<html></html>"))),
+            message(last_quote("ASTS", responds(200, "<html></html>"))),
             "no price for ASTS from Finnhub"
         );
     }
@@ -319,7 +315,7 @@ mod tests {
     fn api_error_carries_finnhubs_message() {
         let body = r#"{"error":"Invalid API key."}"#;
         assert_eq!(
-            message(last_quote("ASTS", "key", responds(401, body))),
+            message(last_quote("ASTS", responds(401, body))),
             "couldn't fetch ASTS: Invalid API key. (HTTP 401)"
         );
     }
@@ -328,7 +324,7 @@ mod tests {
     fn unreadable_error_carries_the_status() {
         let body = "<html><body>502 Bad Gateway</body></html>";
         assert_eq!(
-            message(last_quote("ASTS", "key", responds(502, body))),
+            message(last_quote("ASTS", responds(502, body))),
             "couldn't fetch ASTS: (HTTP 502)"
         );
     }
@@ -337,7 +333,7 @@ mod tests {
     fn network_error_carries_the_reason() {
         let unreachable = |_: &str, _: &[(&str, &str)]| Err("host not found".to_string());
         assert_eq!(
-            message(last_quote("ASTS", "key", unreachable)),
+            message(last_quote("ASTS", unreachable)),
             "couldn't fetch ASTS: host not found"
         );
     }
@@ -346,23 +342,20 @@ mod tests {
     fn year_range_comes_from_basic_financials() {
         let seen = RefCell::new(Vec::new());
         assert_eq!(
-            year_range("ASTS", "key", recording(METRIC, &seen)),
+            year_range("ASTS", recording(METRIC, &seen)),
             Ok(YearRange {
                 high: dec("133.8599"),
                 low: dec("34.87"),
             })
         );
-        assert_eq!(
-            *seen.borrow(),
-            ["/stock/metric?symbol=ASTS&metric=all&token=key"]
-        );
+        assert_eq!(*seen.borrow(), ["/stock/metric?symbol=ASTS&metric=all"]);
     }
 
     #[test]
     fn year_range_for_unknown_symbol_is_missing() {
         let body = r#"{"metric":{},"metricType":"all","series":{},"symbol":"ZZZZZQ"}"#;
         assert_eq!(
-            message(year_range("ZZZZZQ", "key", responds(200, body))),
+            message(year_range("ZZZZZQ", responds(200, body))),
             "no 52-week range for ZZZZZQ from Finnhub"
         );
     }
@@ -371,7 +364,7 @@ mod tests {
     fn year_range_api_error_says_what_failed() {
         let body = r#"{"error":"Invalid API key"}"#;
         assert_eq!(
-            message(year_range("ASTS", "key", responds(401, body))),
+            message(year_range("ASTS", responds(401, body))),
             "couldn't fetch ASTS 52-week range: Invalid API key (HTTP 401)"
         );
     }

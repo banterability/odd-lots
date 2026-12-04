@@ -30,8 +30,9 @@ pub fn run(path: &Path) -> Result<(), Box<dyn Error>> {
     if !lots.is_empty() {
         println!("Fetching prices...");
     }
-    let fetch_quote = |symbol: &str| finnhub::last_quote(symbol, &token, finnhub::get);
-    let fetch_range = |symbol: &str| finnhub::year_range(symbol, &token, finnhub::get);
+    let get = |path: &str, params: &[(&str, &str)]| finnhub::get(path, params, &token);
+    let fetch_quote = |symbol: &str| finnhub::last_quote(symbol, get);
+    let fetch_range = |symbol: &str| finnhub::year_range(symbol, get);
     let (mut app, warnings) =
         start(lots, fetch_quote, fetch_range, now()).map_err(|errors| errors.join("\n"))?;
     for warning in warnings {
