@@ -1,4 +1,3 @@
-pub mod add;
 pub mod app;
 pub mod finnhub;
 pub mod lots;

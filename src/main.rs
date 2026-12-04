@@ -1,22 +1,16 @@
-use std::io;
+use std::error::Error;
 use std::path::Path;
 use std::process::ExitCode;
 
-use odd_lots::{add, show};
+use odd_lots::show;
 
 const LOTS_PATH: &str = "data/lots.json";
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let result = match args.as_slice() {
-        [] => show::run(Path::new(LOTS_PATH)),
-        ["add"] => {
-            let today = jiff::ZonedDateTime::now().date();
-            let mut input = io::stdin().lock();
-            add::run(Path::new(LOTS_PATH), today, &mut input, &mut io::stdout())
-        }
-        _ => Err("usage: oddlots [add]".into()),
+    let result: Result<(), Box<dyn Error>> = if std::env::args().len() > 1 {
+        Err("oddlots takes no arguments; press a in the view to add a lot".into())
+    } else {
+        show::run(Path::new(LOTS_PATH))
     };
 
     match result {
