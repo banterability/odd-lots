@@ -21,6 +21,28 @@ pub enum Outcome {
     Quit,
 }
 
+/// What the status line is asking for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Prompt {
+    /// The modelled price being typed for the selected symbol.
+    Modelled(String),
+}
+
+impl Prompt {
+    fn text_mut(&mut self) -> &mut String {
+        match self {
+            Prompt::Modelled(text) => text,
+        }
+    }
+}
+
+/// Work the app can't do itself because it touches the network. The loop
+/// that owns the terminal carries it out and hands back the result.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Request {
+    Refresh,
+}
+
 #[derive(Debug)]
 pub struct App {
     lots: Vec<lots::Security>,
@@ -33,10 +55,9 @@ pub struct App {
     /// The index of a position in the order of the sort.
     pub selected: usize,
     pub sort: Sort,
-    /// The modelled price being typed, or `None` when not typing one.
-    pub input: Option<String>,
+    pub prompt: Option<Prompt>,
     pub messages: Vec<String>,
-    pub refreshing: bool,
+    pub request: Option<Request>,
     /// The first row of the lot table on screen.
     pub lot_scroll: usize,
     /// How many rows of the lot table fitted when it was last drawn.
@@ -62,9 +83,9 @@ impl App {
             fetched_at: now.time(),
             selected: 0,
             sort: Sort::GainLoss,
-            input: None,
+            prompt: None,
             messages: Vec::new(),
-            refreshing: false,
+            request: None,
             lot_scroll: 0,
             lot_page: 1,
         }
@@ -98,8 +119,8 @@ impl App {
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
             return Outcome::Quit;
         }
-        if self.input.is_some() {
-            self.edit_modelled(key);
+        if self.prompt.is_some() {
+            self.answer(key);
             return Outcome::Continue;
         }
 
@@ -109,7 +130,7 @@ impl App {
             KeyCode::Down | KeyCode::Char('j') => self.select(self.selected + 1),
             KeyCode::PageUp => self.lot_scroll = self.lot_scroll.saturating_sub(self.page()),
             KeyCode::PageDown => self.lot_scroll += self.page(),
-            KeyCode::Char('r' | 'R') => self.refreshing = true,
+            KeyCode::Char('r' | 'R') => self.request = Some(Request::Refresh),
             KeyCode::Char('s') => self.keeping_selection(|app| {
                 app.sort = match app.sort {
                     Sort::GainLoss => Sort::Symbol,
@@ -117,7 +138,7 @@ impl App {
                 };
             }),
             KeyCode::Char('m') => {
-                self.input = Some(String::new());
+                self.prompt = Some(Prompt::Modelled(String::new()));
                 self.messages.clear();
             }
             _ => {}
@@ -144,7 +165,7 @@ impl App {
             }
             app.today = now.date();
             app.fetched_at = now.time();
-            app.refreshing = false;
+            app.request = None;
             app.rebuild();
         });
     }
@@ -171,29 +192,30 @@ impl App {
             .unwrap_or(0);
     }
 
-    fn edit_modelled(&mut self, key: KeyEvent) {
-        let Some(input) = &mut self.input else {
+    /// Takes a key as part of the answer to the prompt.
+    fn answer(&mut self, key: KeyEvent) {
+        let Some(prompt) = &mut self.prompt else {
             return;
         };
         let chorded = key
             .modifiers
             .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
         match key.code {
-            KeyCode::Esc => self.input = None,
+            KeyCode::Esc => self.prompt = None,
             KeyCode::Backspace => {
-                input.pop();
+                prompt.text_mut().pop();
             }
-            KeyCode::Enter => self.set_modelled(),
-            KeyCode::Char(character) if !chorded => input.push(character),
+            KeyCode::Enter => match self.prompt.take() {
+                Some(Prompt::Modelled(input)) => self.set_modelled(input),
+                None => {}
+            },
+            KeyCode::Char(character) if !chorded => prompt.text_mut().push(character),
             _ => {}
         }
     }
 
     /// An empty price clears the one that was set.
-    fn set_modelled(&mut self) {
-        let Some(input) = self.input.take() else {
-            return;
-        };
+    fn set_modelled(&mut self, input: String) {
         let symbol = self.position().symbol.clone();
         let typed = input.trim();
         if typed.strip_prefix('$').unwrap_or(typed).is_empty() {
@@ -276,6 +298,14 @@ mod tests {
             .iter()
             .map(|position| position.symbol.as_str())
             .collect()
+    }
+
+    /// What has been typed at the prompt, if one is open.
+    fn typed(app: &App) -> Option<&str> {
+        match &app.prompt {
+            Some(Prompt::Modelled(text)) => Some(text),
+            None => None,
+        }
     }
 
     fn modelled_price(position: &Position) -> Option<Decimal> {
@@ -382,7 +412,7 @@ mod tests {
             &mut app,
             &[Char('m'), Char('$'), Char('4'), Char('0'), Enter],
         );
-        assert_eq!(app.input, None);
+        assert_eq!(app.prompt, None);
         assert_eq!(modelled_price(app.position()), Some(dec("40")));
     }
 
@@ -409,28 +439,28 @@ mod tests {
         app.handle_key(KeyEvent::new(Char('j'), KeyModifiers::CONTROL));
         app.handle_key(KeyEvent::new(Char('x'), KeyModifiers::ALT));
         app.handle_key(KeyEvent::new(Char('5'), KeyModifiers::SHIFT));
-        assert_eq!(app.input.as_deref(), Some("45"));
+        assert_eq!(typed(&app), Some("45"));
     }
 
     #[test]
     fn typing_q_while_modelling_is_input_not_quit() {
         let mut app = app();
         assert_eq!(press(&mut app, &[Char('m'), Char('q')]), Outcome::Continue);
-        assert_eq!(app.input.as_deref(), Some("q"));
+        assert_eq!(typed(&app), Some("q"));
     }
 
     #[test]
     fn backspace_removes_the_last_character() {
         let mut app = app();
         press(&mut app, &[Char('m'), Char('4'), Char('5'), Backspace]);
-        assert_eq!(app.input.as_deref(), Some("4"));
+        assert_eq!(typed(&app), Some("4"));
     }
 
     #[test]
     fn escape_cancels_without_changing_the_price() {
         let mut app = app();
         press(&mut app, &[Char('m'), Char('4'), Esc]);
-        assert_eq!(app.input, None);
+        assert_eq!(app.prompt, None);
         assert_eq!(modelled_price(app.position()), None);
     }
 
@@ -459,7 +489,7 @@ mod tests {
                 Enter,
             ],
         );
-        assert_eq!(app.input, None);
+        assert_eq!(app.prompt, None);
         assert_eq!(modelled_price(app.position()), Some(dec("40")));
         assert_eq!(app.messages, ["not a price: x"]);
     }
@@ -496,7 +526,7 @@ mod tests {
     fn r_marks_a_refresh_for_the_loop_to_run() {
         let mut app = app();
         press(&mut app, &[Char('r')]);
-        assert!(app.refreshing);
+        assert_eq!(app.request, Some(Request::Refresh));
     }
 
     #[test]
@@ -524,7 +554,7 @@ mod tests {
         assert_eq!(prices, [("ASTS", dec("40")), ("BKSY", dec("23.53"))]);
         assert_eq!(app.messages, ["couldn't fetch BKSY: timeout"]);
         assert_eq!(app.fetched_at, jiff::civil::time(10, 15, 0, 0));
-        assert!(!app.refreshing);
+        assert_eq!(app.request, None);
     }
 
     #[test]

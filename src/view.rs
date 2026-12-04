@@ -8,7 +8,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Cell, HighlightSpacing, Padding, Row, Table, TableState};
 use rust_decimal::{Decimal, RoundingStrategy};
 
-use crate::app::{App, Sort};
+use crate::app::{App, Prompt, Request, Sort};
 use crate::money::{self, Cents};
 use crate::portfolio::{Label, Position, Term};
 
@@ -555,7 +555,7 @@ fn lot_table(position: &Position) -> Grid {
 }
 
 fn status(app: &App, showing: Option<String>) -> Line<'static> {
-    if let Some(input) = &app.input {
+    if let Some(Prompt::Modelled(input)) = &app.prompt {
         let symbol = &app.position().symbol;
         let padding = FIELD_WIDTH.saturating_sub(input.chars().count() + 1);
         return Line::from(vec![
@@ -582,7 +582,7 @@ fn status(app: &App, showing: Option<String>) -> Line<'static> {
             at.second()
         )),
     ];
-    if app.refreshing {
+    if app.request == Some(Request::Refresh) {
         parts.push(Span::raw("refreshing…"));
     }
     parts.extend(showing.map(Span::raw));

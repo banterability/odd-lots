@@ -9,7 +9,7 @@ use jiff::civil::DateTime;
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, Event, KeyEventKind};
 
-use crate::app::{App, Outcome};
+use crate::app::{App, Outcome, Request};
 use crate::finnhub::{self, Quote};
 use crate::lots::{self, Security};
 use crate::portfolio::YearRange;
@@ -99,11 +99,15 @@ fn event_loop(
     loop {
         terminal.draw(|frame| view::render(frame, app))?;
 
-        // The frame just drawn says a refresh is running. Keys pressed
-        // meanwhile wait until it's done.
-        if app.refreshing {
-            let fetched = finnhub::for_all(&app.symbols(), &fetch_quote);
-            app.refreshed(fetched, now());
+        // The frame just drawn says what's under way. Keys pressed meanwhile
+        // wait until it's done.
+        if let Some(request) = app.request.take() {
+            match request {
+                Request::Refresh => {
+                    let fetched = finnhub::for_all(&app.symbols(), &fetch_quote);
+                    app.refreshed(fetched, now());
+                }
+            }
             continue;
         }
 
