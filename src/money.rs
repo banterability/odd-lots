@@ -12,8 +12,7 @@ impl Cents {
         Self(cents)
     }
 
-    /// Half a cent rounds away from zero. Every amount in the app is rounded
-    /// here and nowhere else, so they all follow the same rule.
+    /// This *should be* the only place amounts are rounded 🤞
     pub fn from_dollars(dollars: Decimal) -> Self {
         let cents = (dollars * Decimal::ONE_HUNDRED)
             .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);

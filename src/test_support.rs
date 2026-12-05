@@ -8,7 +8,6 @@ use crate::finnhub::Quote;
 use crate::lots::{Lot, Security};
 use crate::money::Cents;
 
-/// A directory of its own for one test, removed when the test ends.
 pub struct Scratch(PathBuf);
 
 impl Scratch {
@@ -49,7 +48,6 @@ pub fn usd(s: &str) -> Cents {
     Cents::from_dollars(dec(s))
 }
 
-/// Lots are `(date, price, shares)`.
 pub fn security(symbol: &str, lots: &[(&str, &str, u32)]) -> Security {
     Security {
         symbol: symbol.to_string(),
@@ -75,7 +73,6 @@ pub fn bksy() -> Security {
     security("BKSY", &[("2026-08-20", "26.8", 10)])
 }
 
-/// A quote whose range for the day is just its price.
 pub fn quote(price: &str) -> Quote {
     Quote {
         price: dec(price),

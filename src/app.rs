@@ -21,11 +21,8 @@ pub enum Outcome {
     Quit,
 }
 
-/// What's being asked for: a modelled price in the status line, or a lot in a
-/// box over the panes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Prompt {
-    /// The modelled price being typed for the selected symbol.
     Modelled(String),
     Add(Adding),
 }
@@ -44,14 +41,11 @@ impl Prompt {
     }
 }
 
-/// A lot being added, one answer at a time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Adding {
     pub step: Step,
     pub text: String,
-    /// Why the last answer was turned down.
     pub error: Option<String>,
-    /// What an empty answer means for the date, and for the symbol.
     pub today: Date,
     pub suggested: Option<String>,
 }
@@ -64,7 +58,6 @@ impl Adding {
     }
 }
 
-/// The question being asked, with the answers so far.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step {
     Date,
@@ -82,17 +75,11 @@ pub enum Step {
     },
 }
 
-/// Work the app can't do itself because it touches the network or the disk.
-/// The loop that owns the terminal carries it out and hands back the result.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
     Refresh,
-    /// Find the price of a symbol that isn't in the portfolio yet.
     LookUp(String),
-    Save {
-        symbol: String,
-        lot: Lot,
-    },
+    Save { symbol: String, lot: Lot },
 }
 
 #[derive(Debug)]
@@ -113,7 +100,6 @@ pub struct App {
     /// What went right.
     pub notice: Option<String>,
     pub request: Option<Request>,
-    /// The first row of the lot table on screen.
     pub lot_scroll: usize,
     /// How many rows of the lot table fitted when it was last drawn.
     pub lot_page: usize,
@@ -159,7 +145,6 @@ impl App {
         positions
     }
 
-    /// The selected position, or `None` when there are no lots yet.
     pub fn position(&self) -> Option<&Position> {
         self.positions().get(self.selected).copied()
     }
@@ -215,8 +200,6 @@ impl App {
         Outcome::Continue
     }
 
-    /// Takes the result of fetching a quote for each symbol. A symbol whose
-    /// quote failed keeps its last price.
     pub fn refreshed(
         &mut self,
         fetched: Vec<(String, Result<Quote, finnhub::Error>)>,
@@ -249,8 +232,6 @@ impl App {
         self.lot_page.saturating_sub(1).max(1)
     }
 
-    /// Applies a change that can reorder the summary, keeping the same symbol
-    /// selected wherever it lands.
     fn keeping_selection(&mut self, change: impl FnOnce(&mut Self)) {
         let symbol = self.position().map(|position| position.symbol.clone());
         change(self);
@@ -261,7 +242,6 @@ impl App {
             .unwrap_or(0);
     }
 
-    /// Takes a key as part of the answer to the prompt.
     fn answer(&mut self, key: KeyEvent) {
         let Some(prompt) = &mut self.prompt else {
             return;
@@ -284,8 +264,6 @@ impl App {
         }
     }
 
-    /// Takes the answer to one question about a lot being added. Returns the
-    /// next thing to ask, or `None` once there's a whole lot to save.
     fn advance(&mut self, mut adding: Adding) -> Option<Adding> {
         let answer = adding.text.trim().to_string();
         match adding.step.clone() {
@@ -345,9 +323,6 @@ impl App {
         Some(adding)
     }
 
-    /// Takes the result of looking up a symbol that isn't held yet. With a
-    /// price it can be shown, so the lot goes on to its own price. Without
-    /// one, the symbol is asked for again.
     pub fn looked_up(
         &mut self,
         symbol: &str,
@@ -376,8 +351,6 @@ impl App {
         }
     }
 
-    /// Takes the result of writing a lot to the lots file. Once it's on disk
-    /// it joins the portfolio, with its symbol selected so the lot is in view.
     pub fn saved(&mut self, symbol: &str, lot: Lot, written: Result<(), String>) {
         self.request = None;
         if let Err(error) = written {
@@ -401,7 +374,6 @@ impl App {
         self.lot_scroll = 0;
     }
 
-    /// An empty price clears the one that was set.
     fn set_modelled(&mut self, input: String) {
         let Some(symbol) = self.position().map(|position| position.symbol.clone()) else {
             return;
@@ -494,7 +466,6 @@ mod tests {
         app.position().unwrap()
     }
 
-    /// What has been typed at the prompt, if one is open.
     fn typed(app: &App) -> Option<&str> {
         match &app.prompt {
             Some(Prompt::Modelled(text)) => Some(text),

@@ -10,7 +10,6 @@ use crate::portfolio::YearRange;
 const BASE_URL: &str = "https://api.finnhub.io/api/v1";
 const TIMEOUT: Duration = Duration::from_secs(5);
 
-/// The status and body of a response, or why there wasn't one.
 pub type Response = Result<(u16, String), String>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -165,8 +164,6 @@ fn fetch(
     }))
 }
 
-/// Runs `fetch` for every symbol at once, each on a thread of its own, and
-/// returns the results in the order of `symbols`.
 pub fn for_all<T: Send>(symbols: &[&str], fetch: impl Fn(&str) -> T + Sync) -> Vec<(String, T)> {
     thread::scope(|scope| {
         let fetch = &fetch;
@@ -206,7 +203,6 @@ mod tests {
         move |_path, _params| Ok((status, body.to_string()))
     }
 
-    /// Answers 200 with `body`, noting each request as `path?key=value&…`.
     fn recording<'a>(
         body: &'a str,
         seen: &'a RefCell<Vec<String>>,
@@ -223,9 +219,6 @@ mod tests {
         result.unwrap_err().to_string()
     }
 
-    /// Answers one request on a local port with `reply`. Returns the base URL
-    /// to send it to and a handle that gives back the request's head, line by
-    /// line.
     fn serve_once(reply: String) -> (String, thread::JoinHandle<Vec<String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());

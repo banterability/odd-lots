@@ -52,8 +52,6 @@ fn render_empty(frame: &mut Frame, area: Rect) {
     frame.render_widget(hint, hint_area);
 }
 
-/// Draws the summary and the selected position. Returns which rows of its lot
-/// table are showing when they don't all fit.
 fn render_panes(frame: &mut Frame, app: &mut App, area: Rect) -> Option<String> {
     let summary = summary(app);
     let [summary_area, detail_area] =
@@ -165,7 +163,6 @@ enum GridRow {
         cells: Vec<Line<'static>>,
         shaded: bool,
     },
-    /// A label centred in a dashed rule across every column.
     Divider(&'static str),
 }
 
@@ -204,9 +201,9 @@ impl Grid {
             .collect()
     }
 
-    /// The widths of the columns that fit side by side in `available`. A table
-    /// wider than that loses whole columns from the right: squeezing one
-    /// instead would cut the front off a figure and leave it looking whole.
+    /// A table wider than `available` loses whole columns from the right:
+    /// squeezing one instead would cut the front off a figure and leave it
+    /// looking whole.
     fn fitted_widths(&self, available: u16) -> Vec<u16> {
         let mut widths = self.widths();
         let mut right_edge = 0u16;
@@ -362,8 +359,6 @@ fn summary(app: &App) -> Grid {
                         amount(modelled.valuation.value),
                         signed(modelled.valuation.gain_loss).into(),
                     ],
-                    // Counted at its current value, and dimmed so it doesn't
-                    // read as a modelled result.
                     None => [
                         Line::styled(position.value.to_string(), FAINT),
                         Line::styled(position.gain_loss.signed(), FAINT),
@@ -387,9 +382,8 @@ fn summary(app: &App) -> Grid {
     }
 }
 
-/// Puts a position's prices on one scale. Without a 52-week range the scale
-/// would span only the paid, break-even and current prices, so a move of a
-/// few cents could fill the whole bar.
+/// Without a 52-week range the scale would span only the paid, break-even
+/// and current prices, so a move of a few cents could fill the whole bar.
 fn price_bar(position: &Position) -> Option<Line<'static>> {
     let range = position.year_range?;
     let paid = || position.lots.iter().map(|lot| lot.price);
@@ -629,8 +623,6 @@ fn status(app: &App, showing: Option<String>) -> Line<'static> {
     Line::from(spans)
 }
 
-/// Asks about a lot being added in a box over the panes: the answers so far,
-/// the question waiting on one, then the questions still to come.
 fn render_adding(frame: &mut Frame, adding: &Adding, request: Option<&Request>, area: Rect) {
     let (answers, fallback, unit) = match &adding.step {
         Step::Date => (vec![], Some(adding.today.to_string()), ""),
@@ -693,8 +685,6 @@ fn render_adding(frame: &mut Frame, adding: &Adding, request: Option<&Request>, 
     );
 }
 
-/// What's been typed, in an underlined field with a block where the next
-/// character goes.
 fn field(typed: &str) -> [Span<'static>; 3] {
     let padding = FIELD_WIDTH.saturating_sub(typed.chars().count() + 1);
     [
@@ -735,7 +725,6 @@ mod tests {
         }
     }
 
-    /// Sorted A–Z with ASTS selected, which the expected rows below assume.
     fn app_at(now: DateTime, year_ranges: HashMap<String, YearRange>) -> App {
         let mut app = App::new(
             vec![asts(), bksy()],
@@ -752,7 +741,6 @@ mod tests {
         app_at(NOW, HashMap::new())
     }
 
-    /// Eight lots of one symbol, more than fit in a short window.
     fn app_with_eight_lots() -> App {
         let lots: Vec<(&str, String, u32)> = (1..=8)
             .map(|n| ("2026-01-01", (10 + n).to_string(), n))
@@ -789,7 +777,6 @@ mod tests {
             .collect()
     }
 
-    /// A line of a pane without its border and padding.
     fn inside(line: &str) -> &str {
         let line = line.strip_prefix("│ ").unwrap_or(line);
         line.strip_suffix('│').unwrap_or(line).trim_end()
@@ -802,7 +789,7 @@ mod tests {
             .collect()
     }
 
-    /// The row and column of the last place `text` appears on screen.
+    /// The column and row of the last place `text` appears on screen.
     fn find(buffer: &Buffer, text: &str) -> (u16, u16) {
         let (row, line) = lines(buffer)
             .into_iter()
@@ -821,7 +808,6 @@ mod tests {
         buffer.cell(find(buffer, text)).unwrap().bg
     }
 
-    /// Lots are `(price, shares)`.
     fn position(
         lots: &[(&str, u32)],
         current: &str,
@@ -851,7 +837,6 @@ mod tests {
         price_bar(&position(lots, current, Some(year_range(high, low)), None)).unwrap()
     }
 
-    /// Each column of a bar with the colour it's drawn in.
     fn colours(bar: &Line) -> Vec<(Color, String)> {
         bar.spans
             .iter()
@@ -1389,7 +1374,6 @@ mod tests {
         screen(app, 130, 30).pop().unwrap()
     }
 
-    /// Where the box a lot is added in sits on screen, border included.
     fn adding_box(buffer: &Buffer) -> Rect {
         let (x, y) = find(buffer, "┌ Add a lot ");
         let lines = lines(buffer);
@@ -1408,7 +1392,6 @@ mod tests {
         Rect::new(x, y, width as u16, height as u16)
     }
 
-    /// The lines inside the box a lot is added in.
     fn adding_lines(app: &mut App) -> Vec<String> {
         let buffer = draw(app, 130, 30);
         let area = adding_box(&buffer);

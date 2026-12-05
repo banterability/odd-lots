@@ -25,9 +25,6 @@ pub fn read(path: &Path) -> Result<Vec<Security>, String> {
     from_json(&json).map_err(|error| unreadable(error.to_string()))
 }
 
-/// Adds a lot to the file at `path`, creating the file if it isn't there. The
-/// file is read afresh each time, so a change made to it since it was last
-/// read is kept.
 pub fn add(path: &Path, symbol: &str, lot: Lot) -> Result<(), String> {
     let mut lots = if path.exists() {
         read(path)?
@@ -53,8 +50,6 @@ pub fn to_json(lots: &[Security]) -> String {
     json
 }
 
-/// A lot goes after the last one dated on or before it, so lots stay in date
-/// order and those bought on the same day stay in the order they were added.
 pub fn insert(lots: &mut Vec<Security>, symbol: &str, lot: Lot) {
     let index = match lots.iter().position(|s| s.symbol == symbol) {
         Some(index) => index,

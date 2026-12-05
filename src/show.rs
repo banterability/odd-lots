@@ -43,9 +43,6 @@ pub fn run(path: &Path) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// Fetches a quote and a 52-week range for every symbol at once. The view
-/// can't open without every quote, so a missing one is an error. A missing
-/// range only costs a symbol its price bar, so those come back as warnings.
 fn start(
     lots: Vec<Security>,
     fetch_quote: impl Fn(&str) -> Result<Quote, finnhub::Error> + Sync,
@@ -120,7 +117,6 @@ fn event_loop(
     }
 }
 
-/// Carries out what the app asked for and hands it the result.
 fn perform(
     request: Request,
     app: &mut App,
@@ -288,7 +284,6 @@ mod tests {
 ]
 "#;
 
-    /// Opens the lots file as the tool does at startup.
     fn open(scratch: &Scratch) -> App {
         let path = scratch.lots_path();
         let lots = if path.exists() {
@@ -299,7 +294,6 @@ mod tests {
         start(lots, a_quote, a_range, NOW).unwrap().0
     }
 
-    /// Presses each key, carrying out whatever it leads the app to ask for.
     fn press(
         app: &mut App,
         scratch: &Scratch,

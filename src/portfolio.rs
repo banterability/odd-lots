@@ -263,8 +263,6 @@ fn valued_lot(
     }
 }
 
-/// A lot turns long-term the day after its first anniversary. One bought on
-/// 29 February has its anniversary on 28 February.
 fn term(bought: Date, today: Date) -> Term {
     let anniversary = bought.checked_add(1.year());
     if anniversary.is_ok_and(|anniversary| today > anniversary) {
