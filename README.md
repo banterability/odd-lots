@@ -59,7 +59,11 @@ While a price is modelled, the detail pane's price table has a row for it and th
 
 ### Add a lot
 
-Pressing `a` prompts you for a date, symbol, price, and number of shares in the status line. New lots are persisted to `data/lots.json`, which will be created if it doesn't already exist.
+Pressing `a` opens a modal to add a new lot. Leave the date or symbol empty to use today's date or the currently selected symbol. Esc to cancel.
+
+![The modal for adding a lot, drawn over the panes. Date, Symbol and Price are answered with 2026-12-05, NVDA and $150.00, and 10 is being typed for Shares.](docs/add-lot.png)
+
+New lots are persisted to `data/lots.json`, which will be created if it doesn't already exist.
 
 ## CI
 
