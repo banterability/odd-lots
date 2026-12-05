@@ -5,7 +5,9 @@ use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style, Stylize};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Cell, HighlightSpacing, Padding, Paragraph, Row, Table, TableState};
+use ratatui::widgets::{
+    Block, Cell, Clear, HighlightSpacing, Padding, Paragraph, Row, Table, TableState,
+};
 use rust_decimal::{Decimal, RoundingStrategy};
 
 use crate::app::{Adding, App, Prompt, Request, Sort, Step};
@@ -24,6 +26,9 @@ const MARKER: &str = "▶ ";
 const MARKER_WIDTH: u16 = 2;
 const BAR_WIDTH: usize = 20;
 const FIELD_WIDTH: usize = 10;
+const QUESTIONS: [&str; 4] = ["Date", "Symbol", "Price", "Shares"];
+const LABEL_WIDTH: usize = 8;
+const ADDING_WIDTH: u16 = 56;
 
 pub fn render(frame: &mut Frame, app: &mut App) {
     let [main_area, status_area] =
@@ -35,6 +40,9 @@ pub fn render(frame: &mut Frame, app: &mut App) {
         None
     };
     frame.render_widget(status(app, showing), status_area);
+    if let Some(Prompt::Add(adding)) = &app.prompt {
+        render_adding(frame, adding, app.request.as_ref(), main_area);
+    }
 }
 
 fn render_empty(frame: &mut Frame, area: Rect) {
@@ -582,7 +590,7 @@ fn status(app: &App, showing: Option<String>) -> Line<'static> {
             spans.extend(field(input));
             return Line::from(spans);
         }
-        (Some(Prompt::Add(adding)), _) => return add_prompt(adding, app.request.as_ref()),
+        (Some(Prompt::Add(_)), _) => return Line::raw("  Enter answer  Esc cancel"),
         _ => {}
     }
 
@@ -621,51 +629,68 @@ fn status(app: &App, showing: Option<String>) -> Line<'static> {
     Line::from(spans)
 }
 
-/// The question a lot being added is waiting on, after the answers given so
-/// far.
-fn add_prompt(adding: &Adding, request: Option<&Request>) -> Line<'static> {
-    let (answers, question, fallback, unit) = match &adding.step {
-        Step::Date => (vec![], "Date?", Some(adding.today.to_string()), ""),
-        Step::Symbol { date } => (
-            vec![date.to_string()],
-            "Symbol?",
-            adding.suggested.clone(),
-            "",
-        ),
-        Step::Price { date, symbol } => {
-            (vec![date.to_string(), symbol.clone()], "Price?", None, "$")
-        }
+/// Asks about a lot being added in a box over the panes: the answers so far,
+/// the question waiting on one, then the questions still to come.
+fn render_adding(frame: &mut Frame, adding: &Adding, request: Option<&Request>, area: Rect) {
+    let (answers, fallback, unit) = match &adding.step {
+        Step::Date => (vec![], Some(adding.today.to_string()), ""),
+        Step::Symbol { date } => (vec![date.to_string()], adding.suggested.clone(), ""),
+        Step::Price { date, symbol } => (vec![date.to_string(), symbol.clone()], None, "$"),
         Step::Shares {
             date,
             symbol,
             price,
         } => (
             vec![date.to_string(), symbol.clone(), money::full_price(*price)],
-            "Shares?",
             None,
             "",
         ),
     };
 
-    let mut spans = vec![Span::raw("  Add a lot")];
-    spans.extend(
-        answers
-            .into_iter()
-            .map(|answer| Span::raw(format!("  {answer}"))),
-    );
-    spans.push(Span::raw("  "));
-    spans.push(Span::styled(question, HEADING));
-    spans.extend(fallback.map(|fallback| Span::styled(format!(" ({fallback})"), FAINT)));
-    spans.push(Span::raw(format!(" {unit}")));
-    spans.extend(field(&adding.text));
+    let asking = answers.len();
+    let mut answers = answers.into_iter();
+    let mut lines: Vec<Line> = QUESTIONS
+        .iter()
+        .enumerate()
+        .map(|(index, question)| {
+            let label = format!("{question:<LABEL_WIDTH$}");
+            if let Some(answer) = answers.next() {
+                return Line::from(vec![Span::raw(label), Span::raw(answer)]);
+            }
+            if index != asking {
+                return Line::styled(label, FAINT);
+            }
+            let mut spans = vec![Span::styled(label, HEADING), Span::raw(unit)];
+            spans.extend(field(&adding.text));
+            spans.extend(
+                fallback
+                    .clone()
+                    .map(|fallback| Span::styled(format!(" ({fallback})"), FAINT)),
+            );
+            Line::from(spans)
+        })
+        .collect();
+
+    let mut message = Vec::new();
     if let Some(error) = &adding.error {
-        spans.push(Span::raw("  ·  "));
-        spans.push(Span::styled(error.clone(), LOSS));
+        message.push(Span::styled(error.clone(), LOSS));
     }
     if let Some(Request::LookUp(symbol)) = request {
-        spans.push(Span::raw(format!("  ·  looking up {symbol}…")));
+        if !message.is_empty() {
+            message.push(Span::raw("  ·  "));
+        }
+        message.push(Span::raw(format!("looking up {symbol}…")));
     }
-    Line::from(spans)
+    lines.push(Line::default());
+    lines.push(Line::from(message));
+
+    let height = u16::try_from(lines.len()).unwrap_or(u16::MAX) + 2;
+    let area = area.centered(Constraint::Length(ADDING_WIDTH), Constraint::Length(height));
+    frame.render_widget(Clear, area);
+    frame.render_widget(
+        Paragraph::new(lines).block(pane(Line::raw(" Add a lot "))),
+        area,
+    );
 }
 
 /// What's been typed, in an underlined field with a block where the next
@@ -1364,53 +1389,137 @@ mod tests {
         screen(app, 130, 30).pop().unwrap()
     }
 
+    /// Where the box a lot is added in sits on screen, border included.
+    fn adding_box(buffer: &Buffer) -> Rect {
+        let (x, y) = find(buffer, "┌ Add a lot ");
+        let lines = lines(buffer);
+        let top = &lines[usize::from(y)];
+        let width = top
+            .chars()
+            .skip(usize::from(x))
+            .position(|character| character == '┐')
+            .unwrap()
+            + 1;
+        let height = lines[usize::from(y)..]
+            .iter()
+            .position(|line| line.chars().nth(usize::from(x)) == Some('└'))
+            .unwrap()
+            + 1;
+        Rect::new(x, y, width as u16, height as u16)
+    }
+
+    /// The lines inside the box a lot is added in.
+    fn adding_lines(app: &mut App) -> Vec<String> {
+        let buffer = draw(app, 130, 30);
+        let area = adding_box(&buffer);
+        lines(&buffer)[usize::from(area.top() + 1)..usize::from(area.bottom() - 1)]
+            .iter()
+            .map(|line| {
+                let line: String = line
+                    .chars()
+                    .skip(usize::from(area.x))
+                    .take(usize::from(area.width))
+                    .collect();
+                inside(&line).to_string()
+            })
+            .collect()
+    }
+
     #[test]
-    fn adding_a_lot_asks_one_thing_at_a_time_with_the_answers_so_far() {
+    fn adding_a_lot_asks_one_thing_at_a_time_in_a_box_with_the_answers_so_far() {
         let mut app = app();
         press(&mut app, &[Char('a')]);
-        assert_eq!(status_line(&mut app), "  Add a lot  Date? (2026-11-12)");
-        press(&mut app, &[Enter]);
         assert_eq!(
-            status_line(&mut app),
-            "  Add a lot  2026-11-12  Symbol? (ASTS)"
+            adding_lines(&mut app),
+            [
+                "Date               (2026-11-12)",
+                "Symbol",
+                "Price",
+                "Shares",
+                "",
+                ""
+            ]
         );
         press(&mut app, &[Enter]);
         assert_eq!(
-            status_line(&mut app),
-            "  Add a lot  2026-11-12  ASTS  Price? $"
+            adding_lines(&mut app),
+            [
+                "Date    2026-11-12",
+                "Symbol             (ASTS)",
+                "Price",
+                "Shares",
+                "",
+                ""
+            ]
+        );
+        press(&mut app, &[Enter]);
+        assert_eq!(
+            adding_lines(&mut app),
+            [
+                "Date    2026-11-12",
+                "Symbol  ASTS",
+                "Price   $",
+                "Shares",
+                "",
+                ""
+            ]
         );
         type_in(&mut app, "10.835");
         press(&mut app, &[Enter]);
         assert_eq!(
-            status_line(&mut app),
-            "  Add a lot  2026-11-12  ASTS  $10.835  Shares?"
+            adding_lines(&mut app),
+            [
+                "Date    2026-11-12",
+                "Symbol  ASTS",
+                "Price   $10.835",
+                "Shares",
+                "",
+                ""
+            ]
         );
     }
 
     #[test]
-    fn a_question_is_picked_out_and_what_it_falls_back_on_is_dimmed() {
+    fn the_box_for_adding_a_lot_sits_in_the_middle_of_the_panes() {
         let mut app = app();
         press(&mut app, &[Char('a')]);
         let buffer = draw(&mut app, 130, 30);
-        assert_eq!(fg(&buffer, "Date?"), Color::Cyan);
-        assert_eq!(fg(&buffer, "(2026-11-12)"), DARK_GRAY);
+        let area = adding_box(&buffer);
+        assert_eq!(area.left(), 130 - area.right());
+        let (above, below) = (area.top(), 29 - area.bottom());
+        assert!(above.abs_diff(below) <= 1, "{area:?}");
+        assert!(lines(&buffer)[0].starts_with("┌ Summary ─"));
     }
 
     #[test]
-    fn an_answer_is_typed_into_an_underlined_field_with_any_complaint_after_it() {
+    fn the_question_is_picked_out_and_the_questions_after_it_are_dimmed() {
+        let mut app = app();
+        press(&mut app, &[Char('a'), Enter]);
+        let buffer = draw(&mut app, 130, 30);
+        let area = adding_box(&buffer);
+        let label = |row: u16| buffer.cell((area.x + 2, area.y + row)).unwrap();
+        assert_eq!(label(1).fg, Color::Reset, "Date has been answered");
+        assert_eq!(label(2).fg, Color::Cyan, "Symbol is being asked");
+        assert!(label(2).modifier.contains(Modifier::BOLD));
+        assert_eq!(label(3).fg, DARK_GRAY, "Price is still to come");
+        assert_eq!(label(4).fg, DARK_GRAY, "Shares is still to come");
+        assert_eq!(fg(&buffer, "(ASTS)"), DARK_GRAY);
+    }
+
+    #[test]
+    fn an_answer_is_typed_into_an_underlined_field_with_any_complaint_below() {
         let mut app = app();
         press(&mut app, &[Char('a')]);
         type_in(&mut app, "tomorrow");
         press(&mut app, &[Enter]);
+        let lines = adding_lines(&mut app);
+        assert_eq!(lines[0], "Date    tomorrow   (2026-11-12)");
+        assert_eq!(lines[5], "not a date: tomorrow");
         let buffer = draw(&mut app, 130, 30);
-        assert_eq!(
-            lines(&buffer).pop().unwrap().trim_end(),
-            "  Add a lot  Date? (2026-11-12) tomorrow    ·  not a date: tomorrow"
-        );
         assert_eq!(fg(&buffer, "not a date"), RED);
 
         // The field is ten columns wide: what's typed, the cursor, then padding.
-        let (start, row) = find(&buffer, "tomorrow    ·");
+        let (start, row) = find(&buffer, "tomorrow   (");
         let modifiers: Vec<Modifier> = (start..start + 11)
             .map(|x| buffer.cell((x, row)).unwrap().modifier)
             .collect();
@@ -1422,15 +1531,21 @@ mod tests {
     }
 
     #[test]
-    fn looking_up_a_symbol_says_so_beside_the_question() {
+    fn looking_up_a_symbol_says_so_below_the_questions() {
         let mut app = app();
         press(&mut app, &[Char('a'), Enter]);
         type_in(&mut app, "rklb");
         press(&mut app, &[Enter]);
-        assert_eq!(
-            status_line(&mut app),
-            "  Add a lot  2026-11-12  Symbol? (ASTS) RKLB        ·  looking up RKLB…"
-        );
+        let lines = adding_lines(&mut app);
+        assert_eq!(lines[1], "Symbol  RKLB       (ASTS)");
+        assert_eq!(lines[5], "looking up RKLB…");
+    }
+
+    #[test]
+    fn status_line_shows_the_keys_for_adding_a_lot() {
+        let mut app = app();
+        press(&mut app, &[Char('a')]);
+        assert_eq!(status_line(&mut app), "  Enter answer  Esc cancel");
     }
 
     #[test]
@@ -1505,6 +1620,9 @@ mod tests {
         for (width, height) in [(30, 10), (80, 4), (10, 2), (1, 1), (0, 0)] {
             let mut app = app();
             let screen = screen(&mut app, width, height);
+            assert_eq!(screen.len(), height as usize);
+            press(&mut app, &[Char('a')]);
+            let screen = self::screen(&mut app, width, height);
             assert_eq!(screen.len(), height as usize);
         }
         let screen = screen(&mut app(), 80, 4);
