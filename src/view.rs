@@ -609,8 +609,8 @@ fn status(app: &App, showing: Option<String>) -> Line<'static> {
     }
     parts.extend(showing.map(Span::raw));
     parts.extend(app.notice.clone().map(Span::raw));
-    if !app.messages.is_empty() {
-        parts.push(Span::styled(app.messages.join("; "), LOSS));
+    if !app.errors.is_empty() {
+        parts.push(Span::styled(app.errors.join("; "), LOSS));
     }
 
     let mut spans = vec![Span::raw("  ")];
@@ -1339,16 +1339,16 @@ mod tests {
     }
 
     #[test]
-    fn status_line_shows_messages_in_red() {
+    fn status_line_shows_errors_in_red() {
         let mut app = app();
-        app.messages = vec![
+        app.errors = vec![
             "no price for ASTS from Finnhub".to_string(),
             "couldn't fetch BKSY: timeout".to_string(),
         ];
         let buffer = draw(&mut app, 180, 30);
         let status = lines(&buffer).pop().unwrap();
-        let messages = "no price for ASTS from Finnhub; couldn't fetch BKSY: timeout";
-        assert!(status.trim_end().ends_with(messages), "{status}");
+        let errors = "no price for ASTS from Finnhub; couldn't fetch BKSY: timeout";
+        assert!(status.trim_end().ends_with(errors), "{status}");
         assert_eq!(fg(&buffer, "no price for ASTS"), RED);
     }
 

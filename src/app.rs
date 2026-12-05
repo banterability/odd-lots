@@ -95,9 +95,7 @@ pub struct App {
     pub selected: usize,
     pub sort: Sort,
     pub prompt: Option<Prompt>,
-    /// What went wrong, shown until the next thing is tried.
-    pub messages: Vec<String>,
-    /// What went right.
+    pub errors: Vec<String>,
     pub notice: Option<String>,
     pub request: Option<Request>,
     pub lot_scroll: usize,
@@ -125,7 +123,7 @@ impl App {
             selected: 0,
             sort: Sort::GainLoss,
             prompt: None,
-            messages: Vec::new(),
+            errors: Vec::new(),
             notice: None,
             request: None,
             lot_scroll: 0,
@@ -181,7 +179,7 @@ impl App {
             }),
             KeyCode::Char('m') if self.position().is_some() => {
                 self.prompt = Some(Prompt::Modelled(String::new()));
-                self.messages.clear();
+                self.errors.clear();
                 self.notice = None;
             }
             KeyCode::Char('a') => {
@@ -192,7 +190,7 @@ impl App {
                     today: self.today,
                     suggested: self.position().map(|position| position.symbol.clone()),
                 }));
-                self.messages.clear();
+                self.errors.clear();
                 self.notice = None;
             }
             _ => {}
@@ -206,13 +204,13 @@ impl App {
         now: DateTime,
     ) {
         self.keeping_selection(|app| {
-            app.messages.clear();
+            app.errors.clear();
             for (symbol, result) in fetched {
                 match result {
                     Ok(quote) => {
                         app.quotes.insert(symbol, quote);
                     }
-                    Err(error) => app.messages.push(error.to_string()),
+                    Err(error) => app.errors.push(error.to_string()),
                 }
             }
             app.today = now.date();
@@ -354,7 +352,7 @@ impl App {
     pub fn saved(&mut self, symbol: &str, lot: Lot, written: Result<(), String>) {
         self.request = None;
         if let Err(error) = written {
-            self.messages = vec![error];
+            self.errors = vec![error];
             return;
         }
 
@@ -384,7 +382,7 @@ impl App {
         } else if let Some(price) = money::parse_price(typed) {
             self.modelled.insert(symbol, price);
         } else {
-            self.messages = vec![format!("not a price: {input}")];
+            self.errors = vec![format!("not a price: {input}")];
             return;
         }
         self.rebuild();
@@ -510,7 +508,7 @@ mod tests {
     #[test]
     fn a_asks_for_a_date_offering_today_and_the_selected_symbol() {
         let mut app = app();
-        app.messages = vec!["couldn't fetch BKSY: timeout".to_string()];
+        app.errors = vec!["couldn't fetch BKSY: timeout".to_string()];
         app.notice = Some("added 5 BKSY @ $22.00 on 2026-11-12".to_string());
         press(&mut app, &[Char('a')]);
         assert_eq!(
@@ -523,7 +521,7 @@ mod tests {
                 suggested: Some("BKSY".to_string()),
             }
         );
-        assert_eq!(app.messages, Vec::<String>::new());
+        assert_eq!(app.errors, Vec::<String>::new());
         assert_eq!(app.notice, None);
     }
 
@@ -743,7 +741,7 @@ mod tests {
         let failure = "couldn't write data/lots.json: disk full".to_string();
         app.saved("ASTS", lot(TODAY, "40", 5), Err(failure.clone()));
         assert_eq!(app.request, None);
-        assert_eq!(app.messages, [failure]);
+        assert_eq!(app.errors, [failure]);
         assert_eq!(app.notice, None);
         assert_eq!(selected(&app).symbol, "BKSY");
         assert_eq!(app.portfolio.positions[0].shares, 35);
@@ -909,11 +907,11 @@ mod tests {
     }
 
     #[test]
-    fn m_clears_the_messages() {
+    fn m_clears_the_errors() {
         let mut app = app();
-        app.messages = vec!["no price for ASTS from Finnhub".to_string()];
+        app.errors = vec!["no price for ASTS from Finnhub".to_string()];
         press(&mut app, &[Char('m')]);
-        assert_eq!(app.messages, Vec::<String>::new());
+        assert_eq!(app.errors, Vec::<String>::new());
     }
 
     #[test]
@@ -975,7 +973,7 @@ mod tests {
         );
         assert_eq!(app.prompt, None);
         assert_eq!(modelled_price(selected(&app)), Some(dec("40")));
-        assert_eq!(app.messages, ["not a price: x"]);
+        assert_eq!(app.errors, ["not a price: x"]);
     }
 
     #[test]
@@ -1036,7 +1034,7 @@ mod tests {
             .map(|position| (position.symbol.as_str(), position.current_price))
             .collect();
         assert_eq!(prices, [("ASTS", dec("40")), ("BKSY", dec("23.53"))]);
-        assert_eq!(app.messages, ["couldn't fetch BKSY: timeout"]);
+        assert_eq!(app.errors, ["couldn't fetch BKSY: timeout"]);
         assert_eq!(app.fetched_at, jiff::civil::time(10, 15, 0, 0));
         assert_eq!(app.request, None);
     }

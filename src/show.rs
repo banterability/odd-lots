@@ -488,7 +488,7 @@ mod tests {
         assert_eq!(held(&app), []);
         assert_eq!(app.notice, None);
         let expected = format!("couldn't write {}: ", scratch.lots_path().display());
-        assert!(app.messages[0].starts_with(&expected), "{:?}", app.messages);
+        assert!(app.errors[0].starts_with(&expected), "{:?}", app.errors);
     }
 
     #[test]
