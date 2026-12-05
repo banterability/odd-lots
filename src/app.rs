@@ -21,7 +21,8 @@ pub enum Outcome {
     Quit,
 }
 
-/// What the status line is asking for.
+/// What's being asked for: a modelled price in the status line, or a lot in a
+/// box over the panes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Prompt {
     /// The modelled price being typed for the selected symbol.
