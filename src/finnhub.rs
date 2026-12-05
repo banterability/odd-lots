@@ -119,7 +119,11 @@ pub fn year_range(
 }
 
 pub fn get(path: &str, params: &[(&str, &str)], token: &str) -> Response {
-    let mut response = ureq::get(format!("{BASE_URL}{path}"))
+    get_from(BASE_URL, path, params, token)
+}
+
+fn get_from(base: &str, path: &str, params: &[(&str, &str)], token: &str) -> Response {
+    let mut response = ureq::get(format!("{base}{path}"))
         .header("X-Finnhub-Token", token)
         .query_pairs(params.iter().copied())
         .config()
@@ -188,6 +192,8 @@ fn positive(number: Option<Decimal>) -> Option<Decimal> {
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
     use std::sync::{Condvar, Mutex};
 
     use super::*;
@@ -215,6 +221,25 @@ mod tests {
 
     fn message<T: fmt::Debug>(result: Result<T, Error>) -> String {
         result.unwrap_err().to_string()
+    }
+
+    /// Answers one request on a local port with `reply`. Returns the base URL
+    /// to send it to and a handle that gives back the request's head, line by
+    /// line.
+    fn serve_once(reply: String) -> (String, thread::JoinHandle<Vec<String>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let head = BufReader::new(&stream)
+                .lines()
+                .map(Result::unwrap)
+                .take_while(|line| !line.is_empty())
+                .collect();
+            (&stream).write_all(reply.as_bytes()).unwrap();
+            head
+        });
+        (base, server)
     }
 
     #[test]
@@ -367,6 +392,36 @@ mod tests {
         assert_eq!(
             message(year_range("ASTS", responds(401, body))),
             "couldn't fetch ASTS 52-week range: Invalid API key (HTTP 401)"
+        );
+    }
+
+    #[test]
+    fn get_sends_the_token_in_a_header() {
+        let (base, server) = serve_once("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n".to_string());
+        get_from(&base, "/quote", &[("symbol", "ASTS")], "key").unwrap();
+
+        let head = server.join().unwrap();
+        assert_eq!(head[0], "GET /quote?symbol=ASTS HTTP/1.1");
+        let token = head.iter().find_map(|line| {
+            let (name, value) = line.split_once(": ")?;
+            name.eq_ignore_ascii_case("X-Finnhub-Token")
+                .then_some(value)
+        });
+        assert_eq!(token, Some("key"));
+    }
+
+    #[test]
+    fn get_does_not_follow_redirects() {
+        let nowhere = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        let (base, _) = serve_once(format!(
+            "HTTP/1.1 301 Moved Permanently\r\nLocation: http://{nowhere}/quote\r\nContent-Length: 0\r\n\r\n"
+        ));
+        assert_eq!(
+            get_from(&base, "/quote", &[], "key"),
+            Ok((301, String::new()))
         );
     }
 }
