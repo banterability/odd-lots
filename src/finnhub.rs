@@ -125,6 +125,7 @@ pub fn get(path: &str, params: &[(&str, &str)], token: &str) -> Response {
         .config()
         .timeout_global(Some(TIMEOUT))
         .http_status_as_error(false)
+        .max_redirects(0)
         .build()
         .call()
         .map_err(|error| error.to_string())?;
