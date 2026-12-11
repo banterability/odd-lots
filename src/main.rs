@@ -4,16 +4,15 @@ use std::ffi::OsString;
 use std::path::{self, Path, PathBuf};
 use std::process::ExitCode;
 
+use directories::ProjectDirs;
 use odd_lots::show;
 
-const LOTS_PATH: &str = "data/lots.json";
 const USAGE: &str = "usage: oddlots [--file <path>]; press a in the view to add a lot";
 const NO_DEFAULT: &str = "couldn't find a home directory to keep lots in; pass --file <path>";
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = env::args_os().skip(1).collect();
-    let default = Some(PathBuf::from(LOTS_PATH));
-    let result: Result<(), Box<dyn Error>> = match lots_path(&args, default) {
+    let result: Result<(), Box<dyn Error>> = match lots_path(&args, default_lots_path()) {
         Ok(path) => show::run(&path),
         Err(usage) => Err(usage.into()),
     };
@@ -36,9 +35,30 @@ fn lots_path(args: &[OsString], default: Option<PathBuf>) -> Result<PathBuf, Str
     }
 }
 
+fn default_lots_path() -> Option<PathBuf> {
+    let dirs = ProjectDirs::from("com", "banterability", "odd-lots")?;
+    Some(dirs.data_dir().join("lots.json"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn on_macos_the_default_is_in_application_support() {
+        let home = PathBuf::from(env::var_os("HOME").unwrap());
+        let expected =
+            home.join("Library/Application Support/com.banterability.odd-lots/lots.json");
+        assert_eq!(default_lots_path(), Some(expected));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn on_linux_the_default_folder_is_just_odd_lots() {
+        let path = default_lots_path().unwrap();
+        assert!(path.ends_with("odd-lots/lots.json"), "{path:?}");
+    }
 
     fn args(args: &[&str]) -> Vec<OsString> {
         args.iter().map(OsString::from).collect()

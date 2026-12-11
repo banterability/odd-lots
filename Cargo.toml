@@ -9,6 +9,7 @@ name = "oddlots"
 path = "src/main.rs"
 
 [dependencies]
+directories = "6.0.0"
 jiff = { version = "1.1.0", features = ["serde"] }
 ratatui = "0.30.2"
 rust_decimal = { version = "1.43.0", default-features = false, features = ["serde-with-float", "std"] }
