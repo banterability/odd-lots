@@ -1,5 +1,6 @@
 use std::cmp::Reverse;
 use std::iter;
+use std::path::Path;
 
 use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
@@ -30,13 +31,13 @@ const QUESTIONS: [&str; 4] = ["Date", "Symbol", "Price", "Shares"];
 const LABEL_WIDTH: usize = 8;
 const ADDING_WIDTH: u16 = 56;
 
-pub fn render(frame: &mut Frame, app: &mut App) {
+pub fn render(frame: &mut Frame, app: &mut App, path: &Path) {
     let [main_area, status_area] =
         Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(frame.area());
     let showing = if app.position().is_some() {
         render_panes(frame, app, main_area)
     } else {
-        render_empty(frame, main_area);
+        render_empty(frame, main_area, path);
         None
     };
     frame.render_widget(status(app, showing), status_area);
@@ -45,10 +46,13 @@ pub fn render(frame: &mut Frame, app: &mut App) {
     }
 }
 
-fn render_empty(frame: &mut Frame, area: Rect) {
-    let [hint_area, _] = Layout::vertical([Constraint::Length(3), Constraint::Min(0)]).areas(area);
-    let hint =
-        Paragraph::new("No lots yet. Press a to add one.").block(pane(Line::raw(" Summary ")));
+fn render_empty(frame: &mut Frame, area: Rect, path: &Path) {
+    let [hint_area, _] = Layout::vertical([Constraint::Length(4), Constraint::Min(0)]).areas(area);
+    let hint = Paragraph::new(vec![
+        Line::raw("No lots yet. Press a to add one to"),
+        Line::raw(path.display().to_string()),
+    ])
+    .block(pane(Line::raw(" Summary ")));
     frame.render_widget(hint, hint_area);
 }
 
@@ -711,6 +715,7 @@ mod tests {
     use crate::test_support::{asts, bksy, dec, quotes, security};
 
     const NOW: DateTime = datetime(2026, 11, 12, 10, 10, 12, 0);
+    const LOTS_FILE: &str = "/somewhere/lots.json";
     const GREEN: Color = Color::Green;
     const RED: Color = Color::Red;
     const GRAY: Color = Color::Gray;
@@ -765,7 +770,9 @@ mod tests {
 
     fn draw(app: &mut App, width: u16, height: u16) -> Buffer {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-        terminal.draw(|frame| render(frame, app)).unwrap();
+        terminal
+            .draw(|frame| render(frame, app, Path::new(LOTS_FILE)))
+            .unwrap();
         terminal.backend().buffer().clone()
     }
 
@@ -1588,13 +1595,14 @@ mod tests {
     }
 
     #[test]
-    fn with_no_lots_it_says_how_to_add_one() {
+    fn with_no_lots_it_says_how_to_add_one_and_where_it_goes() {
         let mut empty = App::new(vec![], HashMap::new(), HashMap::new(), NOW);
         let screen = screen(&mut empty, 110, 12);
         assert!(screen[0].starts_with("┌ Summary ─"), "{}", screen[0]);
-        assert_eq!(screen[1], "No lots yet. Press a to add one.");
-        assert!(screen[2].starts_with("└─"), "{}", screen[2]);
-        assert_eq!(screen[3], "");
+        assert_eq!(screen[1], "No lots yet. Press a to add one to");
+        assert_eq!(screen[2], LOTS_FILE);
+        assert!(screen[3].starts_with("└─"), "{}", screen[3]);
+        assert_eq!(screen[4], "");
         assert!(screen[11].starts_with("  ↑↓ select"), "{}", screen[11]);
     }
 
