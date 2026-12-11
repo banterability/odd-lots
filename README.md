@@ -6,7 +6,9 @@ A TUI for tracking unrealized gain/loss data on stock lots. Current & historic p
 
 Expects `FINNHUB_API_KEY` to be available. You can [get an API key here](https://finnhub.io/dashboard), and the free tier is more than sufficient for this app's needs.
 
-Expects lot data to be available at `data/lots.json`. Otherwise the app opens in an empty state. You can add new lots directly from the interface.
+Expects lot data to be available at `~/Library/Application Support/com.banterability.odd-lots/lots.json`. Otherwise the app opens in an empty state. You can add new lots directly from the interface.
+
+To use a different lots file, pass its path with `--file`, as in `cargo run -- --file path/to/lots.json`.
 
 ## Usage
 
@@ -14,7 +16,7 @@ Expects lot data to be available at `data/lots.json`. Otherwise the app opens in
 cargo run
 ```
 
-Fetches the current price of each security in `data/lots.json`, then opens a full-screen view. The summary starts sorted by gain/loss at the current price, highest gain first.
+Fetches the current price of each security in the lots file, then opens a full-screen view. The summary starts sorted by gain/loss at the current price, highest gain first.
 
 ![The full-screen view in a terminal. A summary table lists SPY, IVV and QQQ with shares, current price, value, cost basis, gain/loss in green or red, and a price bar for each. Below it, a pane for SPY shows its price points from 52-week high to lowest paid, then its seven lots divided into long-term and short-term. A status line along the bottom lists the keys.](docs/tui-main.png)
 
@@ -63,7 +65,7 @@ Pressing `a` opens a modal to add a new lot. Leave the date or symbol empty to u
 
 ![The modal for adding a lot, drawn over the panes. Date, Symbol and Price are answered with 2026-12-05, NVDA and $150.00, and 10 is being typed for Shares.](docs/add-lot.png)
 
-New lots are persisted to `data/lots.json`, which will be created if it doesn't already exist.
+New lots are persisted to the lots file, which will be created if it doesn't already exist.
 
 ## CI
 
