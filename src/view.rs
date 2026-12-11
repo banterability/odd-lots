@@ -1,4 +1,4 @@
-use std::cmp::Reverse;
+use std::cmp::{Ordering, Reverse};
 use std::iter;
 use std::path::Path;
 
@@ -290,8 +290,12 @@ fn price(dollars: Decimal) -> Line<'static> {
 }
 
 fn signed(cents: Cents) -> Span<'static> {
-    let tone = if cents < Cents::default() { LOSS } else { GAIN };
-    Span::styled(cents.signed(), tone)
+    let text = cents.signed();
+    match cents.cmp(&Cents::default()) {
+        Ordering::Less => Span::styled(text, LOSS),
+        Ordering::Equal => Span::raw(text),
+        Ordering::Greater => Span::styled(text, GAIN),
+    }
 }
 
 fn summary(app: &App) -> Grid {
@@ -1197,6 +1201,27 @@ mod tests {
                 "52-week low",
             ]
         );
+    }
+
+    #[test]
+    fn zero_is_neither_a_gain_nor_a_loss() {
+        let mut app = App::new(
+            vec![asts(), bksy()],
+            quotes(&[("ASTS", "30.49"), ("BKSY", "23.53")]),
+            HashMap::new(),
+            NOW,
+        );
+        app.sort = Sort::Symbol;
+        let screen = screen(&mut app, 100, 30);
+        assert_eq!(
+            screen[13],
+            "Lowest paid   $30.49       = $0.00  $1,067.15    ▼ -$557.10"
+        );
+        assert_eq!(
+            screen[17],
+            "2026-11-05  Short-term  25 @ $30.49    $762.25     $762.25        = $0.00      = $0.00"
+        );
+        assert_eq!(fg(&draw(&mut app, 100, 30), "= $0.00"), Color::Reset);
     }
 
     #[test]

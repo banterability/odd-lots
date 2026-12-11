@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::fmt;
 use std::iter::Sum;
 use std::ops::{Add, Sub};
@@ -32,10 +33,10 @@ impl Cents {
     }
 
     pub fn signed(self) -> String {
-        if self.0 < 0 {
-            format!("▼ {self}")
-        } else {
-            format!("▲ +{self}")
+        match self.0.cmp(&0) {
+            Ordering::Less => format!("▼ {self}"),
+            Ordering::Equal => format!("= {self}"),
+            Ordering::Greater => format!("▲ +{self}"),
         }
     }
 }
@@ -218,6 +219,10 @@ mod tests {
     fn signed_marks_a_gain_or_a_loss() {
         assert_eq!(Cents::new(13_725).signed(), "▲ +$137.25");
         assert_eq!(Cents::new(-36_495).signed(), "▼ -$364.95");
-        assert_eq!(Cents::new(0).signed(), "▲ +$0.00");
+    }
+
+    #[test]
+    fn signed_marks_zero_as_neither() {
+        assert_eq!(Cents::new(0).signed(), "= $0.00");
     }
 }
