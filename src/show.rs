@@ -148,7 +148,7 @@ fn perform(
 
 fn reveal(path: &Path) -> Result<(), String> {
     if !path.exists() {
-        return Err(format!("{} doesn't exist yet", path.display()));
+        return Err(format!("no lots file at {}", path.display()));
     }
     show_in_finder(path)
 }
@@ -380,7 +380,7 @@ mod tests {
         let scratch = Scratch::new("reveal-missing");
         let mut app = open(&scratch);
         press(&mut app, &scratch, a_quote, &[KeyCode::Char('o')]);
-        let expected = format!("{} doesn't exist yet", scratch.lots_path().display());
+        let expected = format!("no lots file at {}", scratch.lots_path().display());
         assert_eq!(app.errors, [expected]);
         assert_eq!(app.request, None);
     }
