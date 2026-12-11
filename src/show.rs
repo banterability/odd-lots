@@ -97,7 +97,7 @@ fn event_loop(
     fetch_range: impl Fn(&str) -> Result<YearRange, finnhub::Error> + Sync,
 ) -> io::Result<()> {
     loop {
-        terminal.draw(|frame| view::render(frame, app))?;
+        terminal.draw(|frame| view::render(frame, app, path))?;
 
         // The frame just drawn says what's under way. Keys pressed meanwhile
         // wait until it's done.
