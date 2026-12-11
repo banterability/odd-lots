@@ -80,6 +80,7 @@ pub enum Request {
     Refresh,
     LookUp(String),
     Save { symbol: String, lot: Lot },
+    Reveal,
 }
 
 #[derive(Debug)]
@@ -171,6 +172,7 @@ impl App {
             KeyCode::PageUp => self.lot_scroll = self.lot_scroll.saturating_sub(self.page()),
             KeyCode::PageDown => self.lot_scroll += self.page(),
             KeyCode::Char('r' | 'R') => self.request = Some(Request::Refresh),
+            KeyCode::Char('o') => self.request = Some(Request::Reveal),
             KeyCode::Char('s') => self.keeping_selection(|app| {
                 app.sort = match app.sort {
                     Sort::GainLoss => Sort::Symbol,
@@ -346,6 +348,14 @@ impl App {
                     adding.error = Some(error.to_string());
                 }
             }
+        }
+    }
+
+    pub fn revealed(&mut self, shown: Result<(), String>) {
+        self.request = None;
+        match shown {
+            Ok(()) => self.errors.clear(),
+            Err(error) => self.errors = vec![error],
         }
     }
 
@@ -1009,6 +1019,32 @@ mod tests {
         let mut app = app();
         press(&mut app, &[Char('r')]);
         assert_eq!(app.request, Some(Request::Refresh));
+    }
+
+    #[test]
+    fn o_marks_a_reveal_for_the_loop_to_run() {
+        let mut app = app();
+        press(&mut app, &[Char('o')]);
+        assert_eq!(app.request, Some(Request::Reveal));
+    }
+
+    #[test]
+    fn a_reveal_that_fails_says_why() {
+        let mut app = app();
+        press(&mut app, &[Char('o')]);
+        app.revealed(Err("no Finder here".to_string()));
+        assert_eq!(app.request, None);
+        assert_eq!(app.errors, ["no Finder here"]);
+    }
+
+    #[test]
+    fn a_reveal_that_works_clears_the_errors() {
+        let mut app = app();
+        app.errors = vec!["an old error".to_string()];
+        press(&mut app, &[Char('o')]);
+        app.revealed(Ok(()));
+        assert_eq!(app.request, None);
+        assert_eq!(app.errors, Vec::<String>::new());
     }
 
     #[test]

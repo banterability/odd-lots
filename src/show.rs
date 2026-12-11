@@ -142,7 +142,37 @@ fn perform(
             let written = lots::add(path, &symbol, lot.clone());
             app.saved(&symbol, lot, written);
         }
+        Request::Reveal => app.revealed(reveal(path)),
     }
+}
+
+fn reveal(path: &Path) -> Result<(), String> {
+    if !path.exists() {
+        return Err(format!("{} doesn't exist yet", path.display()));
+    }
+    show_in_finder(path)
+}
+
+#[cfg(target_os = "macos")]
+fn show_in_finder(path: &Path) -> Result<(), String> {
+    let output = std::process::Command::new("open")
+        .arg("-R")
+        .arg(path)
+        .output()
+        .map_err(|error| format!("couldn't run open: {error}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    Err(match stderr.trim() {
+        "" => format!("open failed with {}", output.status),
+        reason => reason.to_string(),
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+fn show_in_finder(_path: &Path) -> Result<(), String> {
+    Err("o only works on macOS".to_string())
 }
 
 fn now() -> DateTime {
@@ -343,6 +373,25 @@ mod tests {
         press(&mut app, &scratch, risen, &[KeyCode::Char('r')]);
         assert_eq!(app.portfolio.positions[0].current_price, dec("50"));
         assert_eq!(app.request, None);
+    }
+
+    #[test]
+    fn o_without_a_lots_file_says_so() {
+        let scratch = Scratch::new("reveal-missing");
+        let mut app = open(&scratch);
+        press(&mut app, &scratch, a_quote, &[KeyCode::Char('o')]);
+        let expected = format!("{} doesn't exist yet", scratch.lots_path().display());
+        assert_eq!(app.errors, [expected]);
+        assert_eq!(app.request, None);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn o_only_works_on_macos() {
+        let scratch = Scratch::with_lots("reveal-elsewhere", ONE_LOT);
+        let mut app = open(&scratch);
+        press(&mut app, &scratch, a_quote, &[KeyCode::Char('o')]);
+        assert_eq!(app.errors, ["o only works on macOS"]);
     }
 
     #[test]

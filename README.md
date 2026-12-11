@@ -49,6 +49,7 @@ A symbol has no bar when Finnhub returns no 52-week range for it.
 | `a` | Add a new lot |
 | `m` | Set a modelled price for the selected symbol |
 | `r` | Refresh prices |
+| `o` | Show the lots file in Finder |
 | `q` | Quit |
 
 ### Modelling prices
